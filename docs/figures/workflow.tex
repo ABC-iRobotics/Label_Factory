@@ -1,0 +1,135 @@
+% Framework overview of Label Factory (the figure of the paper).
+% Build the light and dark SVG files with docs/figures/build_workflow.sh
+\documentclass[border=0pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{txfonts}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,calc,backgrounds}
+\ifdefined\darktheme
+  \definecolor{fg}{HTML}{E6E9EF}
+  \definecolor{procfill}{HTML}{1B2330}
+  \definecolor{infill}{HTML}{1E3358}
+  \definecolor{outfill}{HTML}{1C3D2C}
+  \definecolor{groupline}{HTML}{6B7687}
+  \definecolor{groupfill}{HTML}{131923}
+\else
+  \colorlet{fg}{black}
+  \colorlet{procfill}{white}
+  \colorlet{infill}{blue!12}
+  \colorlet{outfill}{green!15}
+  \colorlet{groupline}{black!55}
+  \colorlet{groupfill}{black!4}
+\fi
+\newcommand{\rgbd}{\mbox{RGB-D}}
+\begin{document}
+\footnotesize
+\begin{tikzpicture}[
+    x=1cm, y=1cm, font=\footnotesize,
+    >={Stealth[length=2mm]}, text=fg, draw=fg,
+    fobox/.style={draw, line width=0.5pt, align=center, text width=2.2cm, minimum height=1.15cm, inner sep=2pt},
+    foproc/.style={fobox, fill=procfill},
+    foin/.style={fobox, rounded corners=6pt, fill=infill},
+    foout/.style={fobox, rounded corners=6pt, fill=outfill, text width=3.7cm, minimum height=0.75cm},
+    foflow/.style={->, line width=0.6pt},
+    folab/.style={font=\scriptsize, align=center, inner sep=2.5pt},
+    fogroup/.style={draw=groupline, dashed, rounded corners=4pt, fill=groupfill, inner sep=0pt},
+    fotitle/.style={font=\footnotesize\bfseries, inner sep=4pt}
+]
+% fixed bounding box, so that the project page can place its overlay on the figure
+\useasboundingbox (-2.40,-11.30) rectangle (17.95,1.40);
+% ---- stage frames (drawn first, behind the boxes); every title lies inside its frame ----
+\node[fogroup, fit={(2.55,1.25) (12.95,-0.9)}] (grec) {};
+\node[fogroup, fit={(2.55,-1.75) (12.95,-4.15)}] (gpose) {};
+\node[fogroup, fit={(-1.4,-5.15) (16.85,-7.75)}] (gcons) {};
+\node[fogroup, fit={(6.25,-8.75) (16.85,-11.15)}] (gann) {};
+\node[fotitle, anchor=north west] at (grec.north west) {Metric scene reconstruction};
+\node[fotitle, anchor=north west] at (gpose.north west) {Object pose estimation};
+\node[fotitle, anchor=south west] at (gcons.south west) {Multi-frame pose consolidation};
+\node[fotitle, anchor=south west] at (gann.south west) {Scene-level annotation generation};
+
+% ---- inputs ----
+\node[foin] (rgbd) at (0,0) {\textbf{RGB-D sequence}\\static scene,\\intrinsics};
+\node[foin] (cad) at (0,-3.15) {\textbf{Metric CAD models}\\of the objects};
+
+% ---- reconstruction ----
+\node[foproc] (sel) at (3.9,0) {Overlap-based frame selection};
+\node[foproc] (sfm) at (7.65,0) {SfM (all frames) and MVS (subset)};
+\node[foproc] (scale) at (11.45,0) {Metric scale recovery from depth};
+
+% ---- pose estimation ----
+\node[foproc] (tmpl) at (3.9,-3.15) {Template rendering (BlenderProc)};
+\node[foproc] (ism) at (7.65,-3.15) {Instance segmentation and candidate selection\\\mbox{(SAM-6D ISM)}};
+\node[foproc] (pem) at (11.45,-3.15) {6D pose estimation (SAM-6D PEM)};
+
+% ---- consolidation ----
+\node[foproc] (world) at (0,-6.35) {Transformation to the world frame};
+\node[foproc] (pos) at (3.9,-6.35) {Multi-instance position consensus (RANSAC)};
+\node[foproc] (ori) at (7.65,-6.35) {Symmetry-aware orientation estimation};
+\node[foproc] (meas) at (11.45,-6.35) {Cluster measurements (masks and depth)};
+\node[foproc] (scene) at (15.35,-6.35) {Scene-level selection and volume conflict resolution};
+
+% ---- annotation ----
+\node[foproc] (dig) at (15.35,-9.8) {Digital scene reconstruction\\from CAD models\\\mbox{(BlenderProc)}};
+\node[foproc] (rend) at (11.45,-9.8) {Annotation rendering for all registered frames};
+\node[foproc] (data) at (7.65,-9.8) {Dataset generation\\with the\\\mbox{RGB-D} frames};
+
+% ---- outputs ----
+\node[foout] (odep) at (1.9,-8.75) {Depth estimation dataset};
+\node[foout] (oseg) at (1.9,-9.8) {Instance segmentation and classification dataset};
+\node[foout] (opose) at (1.9,-10.85) {\mbox{6DoF} pose \mbox{estimation} dataset};
+
+% ---- reconstruction flow ----
+\draw[foflow] (rgbd) -- node[folab, above, pos=0.42] {RGB-D\\frames} (sel);
+\draw[foflow] (sel) -- node[folab, above] {MVS\\subset} (sfm);
+\draw[foflow] (sfm) -- node[folab, above] {poses,\\points} (scale);
+
+% ---- pose estimation flow ----
+\draw[foflow] (sel.south) -- (3.9,-1.45) -| node[folab, pos=0.25, above, inner sep=1.5pt] {pose-estimation keyframes} (ism.north);
+\draw[foflow] (cad) -- (tmpl);
+\draw[foflow] (tmpl) -- node[folab, above] {templates} (ism);
+\draw[foflow] (ism) -- node[folab, above] {masks,\\scores $w_k$} (pem);
+\draw[foflow] (pem.south) -- (11.45,-4.7) -- node[folab, above, inner sep=2pt] {camera-relative poses $\mathbf{T}_{co}^{(i,k)}$, scores $w_k$, masks} (0.55,-4.7) -- (0.55,-4.7 |- world.north);
+
+% ---- data entering the consolidation stage ----
+\draw[foflow] (rgbd.west) -- (-1.8,0) -- node[folab, pos=0.75, rotate=90, anchor=south] {depth maps} (-1.8,-6.35) -- (-1.4,-6.35);
+\draw[foflow] (cad.south -| -0.55,0) -- node[folab, right, pos=0.42] {CAD\\models} (-0.55,-5.15);
+\draw[foflow] (scale.east) -- (15.35,0) -- node[folab, pos=0.5, left] {metric camera\\poses $\mathbf{T}_{wc}^{(i)}$} (15.35,-5.15);
+
+% ---- consolidation flow ----
+\draw[foflow] (world) -- node[folab, above] {$\mathbf{T}_{wo}^{(i,k)}$} (pos);
+\draw[foflow] (pos) -- node[folab, above] {pose\\clusters} (ori);
+\draw[foflow] (ori) -- node[folab, above] {cluster\\poses} (meas);
+\draw[foflow] (meas) -- node[folab, above] {$n_c$, $\mathrm{IoU}_c$,\\$V_c$, $\mathrm{viol}_c$,\\$\mathcal{E}_c$} (scene);
+
+% ---- annotation flow ----
+\draw[foflow] (scene.south) -- (15.35,-7.75) -- node[folab, left] {instances $(o_j,\hat{\mathbf{T}}_{wo,j})$, flags} (15.35,-8.75) -- (dig.north);
+\draw[foflow] (15.35,0) -- (17.35,0) -- node[folab, pos=0.5, rotate=90, anchor=north] {camera poses $\mathbf{T}_{wc}^{(i)}$} (17.35,-9.8) -- (dig.east);
+\draw[foflow] (dig) -- node[folab, above] {virtual\\scene} (rend);
+\draw[foflow] (rend) -- node[folab, above] {masks,\\boxes,\\6D poses} (data);
+\draw[foflow] (data.west) -- (5.2,-9.8) |- (odep.east);
+\draw[foflow] (data.west) -- (oseg.east);
+\draw[foflow] (data.west) -- (5.2,-9.8) |- (opose.east);
+
+% node geometry for the project page (printed to the log)
+\pgfpointanchor{rgbd}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{rgbd}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE rgbd \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{cad}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{cad}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE cad \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{sel}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{sel}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE sel \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{sfm}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{sfm}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE sfm \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{scale}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{scale}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE scale \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{tmpl}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{tmpl}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE tmpl \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{ism}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{ism}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE ism \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{pem}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{pem}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE pem \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{world}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{world}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE world \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{pos}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{pos}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE pos \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{ori}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{ori}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE ori \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{meas}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{meas}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE meas \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{scene}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{scene}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE scene \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{dig}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{dig}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE dig \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{rend}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{rend}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE rend \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{data}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{data}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE data \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{odep}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{odep}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE odep \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{oseg}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{oseg}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE oseg \ax\space\ay\space\bx\space\by}
+\pgfpointanchor{opose}{south west}\pgfgetlastxy{\ax}{\ay}\pgfpointanchor{opose}{north east}\pgfgetlastxy{\bx}{\by}\typeout{NODE opose \ax\space\ay\space\bx\space\by}
+\end{tikzpicture}
+\end{document}

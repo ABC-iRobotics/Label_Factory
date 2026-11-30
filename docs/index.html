@@ -29,6 +29,16 @@ table{border-collapse:collapse;width:100%;margin:8px 0;font-size:.95rem}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto}
+.tablewrap.wide{position:relative;left:50%;transform:translateX(-50%);width:min(1160px,calc(100vw - 32px))}
+.tablewrap.wide table{font-size:.9rem}
+.tablewrap th,.tablewrap td{white-space:nowrap}
+.tablewrap td:first-child{white-space:normal;min-width:150px}
+tr.group td{font-style:italic;color:var(--muted);padding-top:12px}
+tr.ours td{font-weight:700}
+details{margin:12px 0}
+summary{cursor:pointer;color:var(--accent);font-weight:600}
+h3{margin:22px 0 6px;font-size:1.12rem}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
 .stat .v{font-size:1.6rem;font-weight:700;color:var(--accent)}
@@ -39,16 +49,17 @@ a{color:var(--accent)}
 .note{color:var(--muted);font-size:.9rem}
 footer{padding:24px 20px 48px;color:var(--muted);font-size:.88rem;border-top:1px solid var(--line)}
 
-.flow{width:100%;height:auto;display:block;margin:8px 0}
-.flow .node rect{fill:var(--card);stroke:var(--line);stroke-width:1.5;transition:all .35s}
-.flow .node text{fill:var(--fg);font-size:13px;text-anchor:middle;transition:fill .35s}
-.flow .node{cursor:pointer}
-.flow .node.on rect{fill:var(--accent);stroke:var(--accent)}
-.flow .node.on text{fill:var(--accent-fg)}
-.flow .edge{fill:none;stroke:var(--muted);stroke-width:1.6;opacity:.55;transition:all .35s}
-.flow .edge.on{stroke:var(--accent);opacity:1;stroke-width:2.4;stroke-dasharray:7 5;animation:dash 1s linear infinite}
-.flow marker path{fill:var(--muted)}
-@keyframes dash{to{stroke-dashoffset:-24}}
+.flowwrap{position:relative;left:50%;transform:translateX(-50%);width:min(1160px,calc(100vw - 32px));overflow-x:auto;margin:8px 0}
+.flow{width:100%;min-width:860px;height:auto;display:block}
+.flow image.dark{display:none}
+@media (prefers-color-scheme:dark){.flow image.light{display:none}.flow image.dark{display:inline}}
+.flow .node{fill:var(--accent);fill-opacity:0;stroke:var(--accent);stroke-width:2.2;stroke-opacity:0;cursor:pointer;transition:fill-opacity .35s,stroke-opacity .35s}
+.flow .node:hover,.flow .node:focus-visible{stroke-opacity:.55;outline:none}
+.flow .node.on{fill-opacity:.17;stroke-opacity:1}
+.flow .edge{fill:none;stroke:var(--accent);stroke-width:2.2;opacity:0;pointer-events:none;transition:opacity .35s}
+.flow .edge.on{opacity:1;stroke-dasharray:6 4;animation:dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-20}}
+@media (prefers-reduced-motion:reduce){.flow .edge.on{animation:none}}
 .stepper{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:6px}
 .stepper figure{margin:0}
 .stepper img{width:100%;height:auto;border-radius:8px;display:block;background:var(--bg)}
@@ -83,38 +94,59 @@ video{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);bac
 <main>
 <section id="abstract">
   <h2>Overview</h2>
-  <p>The rapid preparation of accurately annotated real-world training data remains a major bottleneck in the development of learning-based robotic perception systems. Label Factory converts a short multi-view RGB-D recording of a static scene into training-ready datasets. Given metric 3D models of the objects, it combines metric scene reconstruction with zero-shot 6DoF object pose estimation to establish a persistent scene-level representation, without object-specific network training or frame-wise manual annotation.</p>
-  <p>Pose hypotheses from selected frames are transformed into the reconstructed metric frame and robustly consolidated across viewpoints. The resulting object configuration and camera trajectory are then used to generate geometrically consistent annotations for the whole registered sequence, including frames that the pose estimator never processed. One acquisition provides training data for depth estimation, instance segmentation and classification, and 6DoF object pose estimation.</p>
+  <p>Accurately annotated real-world training data remains a major bottleneck for learning-based robotic perception. This work presents a framework that converts short multi-view RGB-D recordings of static scenes into training data for depth estimation, instance segmentation and classification, and 6DoF object pose estimation. Given metric 3D models of the objects, it combines metric scene reconstruction with zero-shot 6DoF object pose estimation, without object-specific network training or frame-wise manual annotation. Pose hypotheses from selected observations are consolidated in the reconstructed scene, and the resulting object configuration and camera trajectory yield consistent annotations for the whole registered sequence. The annotation accuracy and the effect of the consolidation are evaluated on the YCB-Video and T-LESS BOP19 test sequences, with a comparison to published methods on YCB-Video, and the processing time is measured on two newly recorded real-world datasets.</p>
 </section>
 
 <section id="method">
   <h2>How it works</h2>
-  <p class="note">The animation steps through the pipeline. Click a box or use the buttons to jump to a step; the images are real results of one labware scene.</p>
-  <svg class="flow" id="flow" viewBox="0 0 1000 350" role="img" aria-label="Workflow of Label Factory: recording, frame selection, metric reconstruction and SAM-6D, pose consolidation, BlenderProc scene, annotations and datasets">
-    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
-    <g id="edges">
-      <path class="edge" data-to="B" d="M155 125H195" marker-end="url(#arr)"/>
-      <path class="edge" data-to="C" d="M345 110L385 70" marker-end="url(#arr)"/>
-      <path class="edge" data-to="E" d="M345 140L485 175" marker-end="url(#arr)"/>
-      <path class="edge" data-to="D" d="M545 65H585" marker-end="url(#arr)"/>
-      <path class="edge" data-to="F" d="M745 70L785 105" marker-end="url(#arr)"/>
-      <path class="edge" data-to="F" d="M645 180L785 145" marker-end="url(#arr)"/>
-      <path class="edge" data-to="G" d="M860 160V258" marker-end="url(#arr)"/>
-      <path class="edge" data-to="H" d="M785 295H745" marker-end="url(#arr)"/>
-      <path class="edge" data-to="I" d="M585 295H545" marker-end="url(#arr)"/>
-    </g>
-    <g id="nodes">
-      <g class="node" data-id="A" data-step="0"><rect x="5" y="90" width="150" height="70" rx="10"/><text x="80" y="121">RealSense</text><text x="80" y="139">RGB-D recording</text></g>
-      <g class="node" data-id="B" data-step="1"><rect x="195" y="90" width="150" height="70" rx="10"/><text x="270" y="121">Frame selection</text><text x="270" y="139">by overlap</text></g>
-      <g class="node" data-id="C" data-step="2"><rect x="385" y="35" width="160" height="70" rx="10"/><text x="465" y="66">COLMAP</text><text x="465" y="84">SfM + MVS</text></g>
-      <g class="node" data-id="D" data-step="2"><rect x="585" y="35" width="160" height="70" rx="10"/><text x="665" y="66">Metric scale</text><text x="665" y="84">from sensor depth</text></g>
-      <g class="node" data-id="E" data-step="3"><rect x="485" y="145" width="160" height="70" rx="10"/><text x="565" y="176">SAM-6D</text><text x="565" y="194">segmentation + pose</text></g>
-      <g class="node" data-id="F" data-step="4"><rect x="785" y="90" width="200" height="70" rx="10"/><text x="885" y="115">Pose consolidation</text><text x="885" y="132">RANSAC, symmetries,</text><text x="885" y="149">verification</text></g>
-      <g class="node" data-id="G" data-step="5"><rect x="785" y="260" width="200" height="70" rx="10"/><text x="885" y="291">BlenderProc scene</text><text x="885" y="309">annotation rendering</text></g>
-      <g class="node" data-id="H" data-step="6"><rect x="585" y="260" width="160" height="70" rx="10"/><text x="665" y="291">Per-frame</text><text x="665" y="309">annotations</text></g>
-      <g class="node" data-id="I" data-step="6"><rect x="385" y="260" width="160" height="70" rx="10"/><text x="465" y="291">Parquet datasets</text><text x="465" y="309">on Hugging Face</text></g>
-    </g>
+  <p class="note">The animation steps through the pipeline. Click a box or use the buttons to jump to a step; the images are results of one labware scene. On narrow screens the diagram can be scrolled sideways.</p>
+  <div class="flowwrap" id="flowwrap">
+  <svg class="flow" id="flow" viewBox="0 0 576.85 360" role="img" aria-label="Framework overview of Label Factory: the RGB-D sequence and the CAD models pass through metric scene reconstruction, object pose estimation, multi-frame pose consolidation and scene-level annotation generation, which yields datasets for depth estimation, instance segmentation and classification, and 6DoF pose estimation">
+    <image class="light" href="images/workflow.svg" x="0" y="0" width="576.85" height="360"/>
+    <image class="dark" href="images/workflow_dark.svg" x="0" y="0" width="576.85" height="360"/>
+    <path class="edge" data-step="1" d="M101.5 39.7L145.2 39.7"/>
+    <path class="edge" data-step="2" d="M212.0 39.7L251.5 39.7"/>
+    <path class="edge" data-step="2" d="M318.3 39.7L359.2 39.7"/>
+    <path class="edge" data-step="3" d="M178.6 56.2L178.6 80.8L284.9 80.8L284.9 109.1"/>
+    <path class="edge" data-step="3" d="M101.5 129.0L145.2 129.0"/>
+    <path class="edge" data-step="3" d="M212.0 129.0L251.5 129.0"/>
+    <path class="edge" data-step="3" d="M318.3 129.0L359.2 129.0"/>
+    <path class="edge" data-step="4" d="M392.6 145.5L392.6 172.9L83.6 172.9L83.6 203.1"/>
+    <path class="edge" data-step="4" d="M34.6 39.7L17.0 39.7L17.0 219.7L28.3 219.7"/>
+    <path class="edge" data-step="4" d="M52.4 145.5L52.4 185.7"/>
+    <path class="edge" data-step="4" d="M426.0 39.7L503.1 39.7L503.1 185.7"/>
+    <path class="edge" data-step="4" d="M101.5 219.7L145.2 219.7"/>
+    <path class="edge" data-step="4" d="M212.0 219.7L251.5 219.7"/>
+    <path class="edge" data-step="4" d="M318.3 219.7L359.2 219.7"/>
+    <path class="edge" data-step="4" d="M426.0 219.7L469.7 219.7"/>
+    <path class="edge" data-step="5" d="M503.1 238.9L503.1 259.4L503.1 287.7L503.1 297.6"/>
+    <path class="edge" data-step="5" d="M503.1 39.7L559.8 39.7L559.8 317.5L536.6 317.5"/>
+    <path class="edge" data-step="5" d="M469.7 317.5L426.0 317.5"/>
+    <path class="edge" data-step="6" d="M359.2 317.5L318.3 317.5"/>
+    <path class="edge" data-step="6" d="M251.5 317.5L215.4 317.5L215.4 287.7L176.6 287.7"/>
+    <path class="edge" data-step="6" d="M251.5 317.5L176.6 317.5"/>
+    <path class="edge" data-step="6" d="M251.5 317.5L215.4 317.5L215.4 347.2L176.6 347.2"/>
+    <rect class="node" data-id="rgbd" data-step="0" x="34.6" y="23.1" width="66.8" height="33.1" rx="6" tabindex="0" role="button" aria-label="Show step 1"/>
+    <rect class="node" data-id="cad" data-step="0" x="34.6" y="112.4" width="66.8" height="33.1" rx="6" tabindex="0" role="button" aria-label="Show step 1"/>
+    <rect class="node" data-id="sel" data-step="1" x="145.2" y="23.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 2"/>
+    <rect class="node" data-id="sfm" data-step="2" x="251.5" y="23.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 3"/>
+    <rect class="node" data-id="scale" data-step="2" x="359.2" y="23.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 3"/>
+    <rect class="node" data-id="tmpl" data-step="3" x="145.2" y="112.4" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 4"/>
+    <rect class="node" data-id="ism" data-step="3" x="251.5" y="109.1" width="66.8" height="39.7" rx="0" tabindex="0" role="button" aria-label="Show step 4"/>
+    <rect class="node" data-id="pem" data-step="3" x="359.2" y="112.4" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 4"/>
+    <rect class="node" data-id="world" data-step="4" x="34.6" y="203.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 5"/>
+    <rect class="node" data-id="pos" data-step="4" x="145.2" y="203.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 5"/>
+    <rect class="node" data-id="ori" data-step="4" x="251.5" y="203.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 5"/>
+    <rect class="node" data-id="meas" data-step="4" x="359.2" y="203.1" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 5"/>
+    <rect class="node" data-id="scene" data-step="4" x="469.7" y="200.5" width="66.8" height="38.4" rx="0" tabindex="0" role="button" aria-label="Show step 5"/>
+    <rect class="node" data-id="dig" data-step="5" x="469.7" y="297.6" width="66.8" height="39.7" rx="0" tabindex="0" role="button" aria-label="Show step 6"/>
+    <rect class="node" data-id="rend" data-step="5" x="359.2" y="300.9" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 6"/>
+    <rect class="node" data-id="data" data-step="6" x="251.5" y="300.9" width="66.8" height="33.1" rx="0" tabindex="0" role="button" aria-label="Show step 7"/>
+    <rect class="node" data-id="odep" data-step="6" x="67.2" y="276.8" width="109.4" height="21.8" rx="6" tabindex="0" role="button" aria-label="Show step 7"/>
+    <rect class="node" data-id="oseg" data-step="6" x="67.2" y="306.6" width="109.4" height="21.8" rx="6" tabindex="0" role="button" aria-label="Show step 7"/>
+    <rect class="node" data-id="opose" data-step="6" x="67.2" y="336.4" width="109.4" height="21.8" rx="6" tabindex="0" role="button" aria-label="Show step 7"/>
   </svg>
+  </div>
   <div class="stepper" id="stepper" aria-live="polite">
     <figure><picture id="stepPic"><img id="stepImg" alt="" src="media/step1_rgb.jpg"></picture></figure>
     <div>
@@ -133,25 +165,127 @@ video{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);bac
 
 <section id="results">
   <h2>Results</h2>
-  <p>Annotation accuracy on the 12 test sequences of the BOP19 YCB-Video benchmark (4,123 target instances, 21 object categories). The CAD models are given; no ground-truth pose is used.</p>
+  <p>Annotation accuracy on the 12 test sequences of the BOP19 YCB-Video benchmark (YCB-V, 4,123 target instances, 21 object categories) and on the 20 BOP19 test scenes of T-LESS. The CAD models are given; no ground-truth object pose is used.</p>
   <div class="stats">
-    <div class="stat"><div class="v">97.0</div><div class="l">ADD-S AUC</div></div>
-    <div class="stat"><div class="v">90.9</div><div class="l">ADD(-S) AUC</div></div>
-    <div class="stat"><div class="v">88.5</div><div class="l">BOP AR</div></div>
-    <div class="stat"><div class="v">86.7%</div><div class="l">mask IoU</div></div>
-    <div class="stat"><div class="v">4.1 mm</div><div class="l">median translation error</div></div>
+    <div class="stat"><div class="v">97.1</div><div class="l">ADD-S AUC (YCB-V)</div></div>
+    <div class="stat"><div class="v">92.9</div><div class="l">ADD(-S) AUC (YCB-V)</div></div>
+    <div class="stat"><div class="v">89.0</div><div class="l">BOP AR (YCB-V)</div></div>
+    <div class="stat"><div class="v">87.7%</div><div class="l">mask IoU (YCB-V)</div></div>
+    <div class="stat"><div class="v">4.0 mm</div><div class="l">median translation error (YCB-V)</div></div>
   </div>
-  <table>
-    <thead><tr><th>Further metrics</th><th class="n">Label Factory</th></tr></thead>
+  <h3>Both benchmarks</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Dataset</th><th class="n">ADD-S</th><th class="n">ADD(-S)</th><th class="n">AR VSD</th><th class="n">AR MSSD</th><th class="n">AR MSPD</th><th class="n">BOP AR</th><th class="n">mIoU</th></tr></thead>
     <tbody>
-      <tr><td>BOP AR, MSSD</td><td class="n">93.6</td></tr>
-      <tr><td>BOP AR, MSPD</td><td class="n">88.4</td></tr>
-      <tr><td>Median ADD-S error</td><td class="n">2.6 mm</td></tr>
+      <tr><td>YCB-V</td><td class="n">97.1</td><td class="n">92.9</td><td class="n">84.5</td><td class="n">93.4</td><td class="n">89.1</td><td class="n">89.0</td><td class="n">87.7</td></tr>
+      <tr><td>T-LESS</td><td class="n">82.1</td><td class="n">81.5</td><td class="n">71.9</td><td class="n">79.0</td><td class="n">80.1</td><td class="n">77.0</td><td class="n">70.9</td></tr>
     </tbody>
-  </table>
-  <p class="note">The accuracy is lowest for two nearly rotationally symmetric objects, the master chef can and the tuna fish can, whose orientation is determined only by their printed label.</p>
+  </table></div>
+  <p class="note">YCB-V: 12 sequences; T-LESS: 20 scenes. AUC threshold: 10 cm; on T-LESS, ADD(-S) applies ADD-S to the objects with symmetries. AR computed with the bop_toolkit, AUC and mIoU with our own implementation. All values in %. On T-LESS, the static background around the turntable is removed with the depth and the dataset camera pose relative to the marker board, so these results are not directly comparable with published T-LESS results.</p>
+  <h3>Comparison on YCB-V and effect of the consolidation</h3>
+  <div class="tablewrap wide"><table>
+    <thead><tr><th>Method</th><th class="n">Input</th><th class="n">Train</th><th class="n">Views</th><th class="n">Cam.</th><th class="n">ADD-S</th><th class="n">ADD(-S)</th><th class="n">MSSD</th><th class="n">MSPD</th><th class="n">BOP AR</th><th class="n">mIoU</th></tr></thead>
+    <tbody>
+      <tr class="group"><td colspan="11">Trained single-view methods</td></tr>
+      <tr><td>PoseCNN</td><td class="n">RGB</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">75.8</td><td class="n">59.9</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>DenseFusion</td><td class="n">RGB-D</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">91.2</td><td class="n">82.9</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>PVN3D</td><td class="n">RGB-D</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">95.5</td><td class="n">91.8</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>FFB6D</td><td class="n">RGB-D</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">96.6</td><td class="n">92.7</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>GDR-Net</td><td class="n">RGB</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">91.6</td><td class="n">84.3</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>CosyPose</td><td class="n">RGB</td><td class="n">yes</td><td class="n">1</td><td class="n">–</td><td class="n">89.8</td><td class="n">84.5</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr class="group"><td colspan="11">Zero-shot single-view methods</td></tr>
+      <tr><td>MegaPose</td><td class="n">RGB(-D)</td><td class="n">no</td><td class="n">1</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">65.3</td><td class="n">–</td></tr>
+      <tr><td>FoundationPose</td><td class="n">RGB-D</td><td class="n">no</td><td class="n">1</td><td class="n">–</td><td class="n">97.4</td><td class="n">91.5</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>SAM-6D (published)</td><td class="n">RGB-D</td><td class="n">no</td><td class="n">1</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">77.6</td><td class="n">–</td></tr>
+      <tr><td>SAM-6D (8 GB config.)‡</td><td class="n">RGB-D</td><td class="n">no</td><td class="n">1</td><td class="n">–</td><td class="n">88.9</td><td class="n">81.5</td><td class="n">79.7</td><td class="n">73.9</td><td class="n">–</td><td class="n">76.9</td></tr>
+      <tr class="group"><td colspan="11">Multi-view methods</td></tr>
+      <tr><td>CosyPose (5 views)</td><td class="n">RGB</td><td class="n">yes</td><td class="n">5</td><td class="n">est.</td><td class="n">93.4</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+      <tr><td>CosyPose MV†</td><td class="n">RGB</td><td class="n">–</td><td class="n">multi</td><td class="n">est.</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">79.2</td><td class="n">–</td></tr>
+      <tr><td>AlignPose†</td><td class="n">RGB</td><td class="n">no</td><td class="n">multi</td><td class="n">given</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">83.9</td><td class="n">–</td></tr>
+      <tr class="group"><td colspan="11">Proposed framework</td></tr>
+      <tr class="ours"><td>Label Factory (1,673 targets)‡</td><td class="n">RGB-D</td><td class="n">no</td><td class="n">17–43/75</td><td class="n">est.</td><td class="n">97.0</td><td class="n">93.0</td><td class="n">93.3</td><td class="n">89.1</td><td class="n">–</td><td class="n">87.8</td></tr>
+      <tr class="ours"><td>Label Factory (4,123 targets)</td><td class="n">RGB-D</td><td class="n">no</td><td class="n">17–43/75</td><td class="n">est.</td><td class="n">97.1</td><td class="n">92.9</td><td class="n">93.4</td><td class="n">89.1</td><td class="n">89.0</td><td class="n">87.7</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Train: trained on YCB-V. Cam.: camera poses given or estimated (est.). –: not applicable, not reported or not computed. † From the AlignPose paper, FoundPose initialization. ‡ Evaluated on the 1,673 targets of the frames processed by SAM-6D, with targets without a candidate counted as failures; SAM-6D (8 GB) is the single-frame baseline without consolidation. Literature values are taken from the respective publications; their inputs and evaluation protocols partly differ, so the comparison is indicative.</p>
+  <details>
+    <summary>Accuracy per YCB-V sequence</summary>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Sequence</th><th class="n">IoU</th><th class="n">ADD-S</th><th class="n">ADD(-S)</th><th class="n">AR MSSD</th><th class="n">AR MSPD</th><th class="n"><i>e<sub>t</sub></i> (mm)</th></tr></thead>
+    <tbody>
+      <tr><td>YCB-V 01</td><td class="n">81.2</td><td class="n">95.9</td><td class="n">79.4</td><td class="n">90.3</td><td class="n">83.4</td><td class="n">7.6</td></tr>
+      <tr><td>YCB-V 02</td><td class="n">88.6</td><td class="n">97.5</td><td class="n">96.5</td><td class="n">95.9</td><td class="n">91.7</td><td class="n">3.6</td></tr>
+      <tr><td>YCB-V 03</td><td class="n">83.2</td><td class="n">97.8</td><td class="n">96.1</td><td class="n">98.5</td><td class="n">94.7</td><td class="n">3.4</td></tr>
+      <tr><td>YCB-V 04</td><td class="n">87.1</td><td class="n">96.0</td><td class="n">87.6</td><td class="n">78.8</td><td class="n">76.4</td><td class="n">6.5</td></tr>
+      <tr><td>YCB-V 05</td><td class="n">93.7</td><td class="n">97.6</td><td class="n">96.3</td><td class="n">97.5</td><td class="n">97.3</td><td class="n">3.0</td></tr>
+      <tr><td>YCB-V 06</td><td class="n">90.1</td><td class="n">97.3</td><td class="n">96.6</td><td class="n">95.8</td><td class="n">92.4</td><td class="n">3.5</td></tr>
+      <tr><td>YCB-V 07</td><td class="n">89.7</td><td class="n">97.4</td><td class="n">96.6</td><td class="n">98.0</td><td class="n">95.8</td><td class="n">3.6</td></tr>
+      <tr><td>YCB-V 08</td><td class="n">91.1</td><td class="n">97.3</td><td class="n">95.6</td><td class="n">97.6</td><td class="n">93.7</td><td class="n">3.4</td></tr>
+      <tr><td>YCB-V 09</td><td class="n">87.6</td><td class="n">96.6</td><td class="n">94.4</td><td class="n">97.3</td><td class="n">85.6</td><td class="n">3.3</td></tr>
+      <tr><td>YCB-V 10</td><td class="n">85.2</td><td class="n">97.1</td><td class="n">95.6</td><td class="n">95.9</td><td class="n">91.7</td><td class="n">4.7</td></tr>
+      <tr><td>YCB-V 11</td><td class="n">90.9</td><td class="n">97.4</td><td class="n">96.1</td><td class="n">99.5</td><td class="n">96.3</td><td class="n">3.3</td></tr>
+      <tr><td>YCB-V 12</td><td class="n">87.7</td><td class="n">97.3</td><td class="n">88.5</td><td class="n">81.8</td><td class="n">77.8</td><td class="n">3.5</td></tr>
+      <tr class="ours"><td>All (pooled)</td><td class="n">87.7</td><td class="n">97.1</td><td class="n">92.9</td><td class="n">93.4</td><td class="n">89.1</td><td class="n">4.0</td></tr>
+    </tbody>
+  </table></div>
+    <p class="note">IoU: mean mask IoU against the visible-instance masks. AUC threshold: 10 cm. <i>e<sub>t</sub></i>: median translational error. All other values in %.</p>
+  </details>
+  <details>
+    <summary>Accuracy per YCB-V object</summary>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Object</th><th class="n">IoU</th><th class="n">ADD-S</th><th class="n">ADD(-S)</th><th class="n">AR MSSD</th><th class="n">AR MSPD</th><th class="n"><i>e<sub>t</sub></i> (mm)</th></tr></thead>
+    <tbody>
+      <tr><td>Master chef can</td><td class="n">88.5</td><td class="n">95.6</td><td class="n">74.2</td><td class="n">89.3</td><td class="n">83.3</td><td class="n">5.1</td></tr>
+      <tr><td>Cracker box</td><td class="n">76.4</td><td class="n">97.2</td><td class="n">96.4</td><td class="n">99.8</td><td class="n">94.9</td><td class="n">2.7</td></tr>
+      <tr><td>Sugar box</td><td class="n">93.5</td><td class="n">97.7</td><td class="n">96.7</td><td class="n">99.7</td><td class="n">97.5</td><td class="n">2.7</td></tr>
+      <tr><td>Tomato soup can</td><td class="n">88.7</td><td class="n">97.2</td><td class="n">95.2</td><td class="n">94.5</td><td class="n">94.5</td><td class="n">3.7</td></tr>
+      <tr><td>Mustard bottle</td><td class="n">95.8</td><td class="n">98.0</td><td class="n">97.1</td><td class="n">99.9</td><td class="n">99.1</td><td class="n">2.3</td></tr>
+      <tr><td>Tuna fish can</td><td class="n">89.2</td><td class="n">97.5</td><td class="n">84.9</td><td class="n">67.7</td><td class="n">68.9</td><td class="n">4.1</td></tr>
+      <tr><td>Pudding box</td><td class="n">84.8</td><td class="n">97.3</td><td class="n">95.9</td><td class="n">99.1</td><td class="n">97.5</td><td class="n">4.0</td></tr>
+      <tr><td>Gelatin box</td><td class="n">93.9</td><td class="n">97.7</td><td class="n">96.6</td><td class="n">99.1</td><td class="n">98.7</td><td class="n">3.1</td></tr>
+      <tr><td>Potted meat can</td><td class="n">86.4</td><td class="n">97.5</td><td class="n">96.0</td><td class="n">96.4</td><td class="n">93.9</td><td class="n">3.4</td></tr>
+      <tr><td>Banana</td><td class="n">81.6</td><td class="n">96.5</td><td class="n">92.0</td><td class="n">94.5</td><td class="n">73.1</td><td class="n">4.1</td></tr>
+      <tr><td>Pitcher base</td><td class="n">94.2</td><td class="n">97.2</td><td class="n">96.1</td><td class="n">100.0</td><td class="n">93.2</td><td class="n">2.6</td></tr>
+      <tr><td>Bleach cleanser</td><td class="n">89.9</td><td class="n">96.5</td><td class="n">94.2</td><td class="n">99.6</td><td class="n">93.9</td><td class="n">4.7</td></tr>
+      <tr><td>Bowl</td><td class="n">84.6</td><td class="n">96.4</td><td class="n">96.4</td><td class="n">95.2</td><td class="n">85.8</td><td class="n">5.9</td></tr>
+      <tr><td>Mug</td><td class="n">88.8</td><td class="n">97.2</td><td class="n">95.2</td><td class="n">94.6</td><td class="n">96.2</td><td class="n">4.9</td></tr>
+      <tr><td>Power drill</td><td class="n">91.7</td><td class="n">97.2</td><td class="n">95.8</td><td class="n">99.3</td><td class="n">95.1</td><td class="n">3.9</td></tr>
+      <tr><td>Wood block</td><td class="n">86.4</td><td class="n">96.0</td><td class="n">96.0</td><td class="n">99.2</td><td class="n">86.5</td><td class="n">8.0</td></tr>
+      <tr><td>Scissors</td><td class="n">71.7</td><td class="n">95.6</td><td class="n">65.4</td><td class="n">16.3</td><td class="n">0.0</td><td class="n">36.7</td></tr>
+      <tr><td>Large marker</td><td class="n">85.2</td><td class="n">98.2</td><td class="n">96.0</td><td class="n">97.3</td><td class="n">97.9</td><td class="n">3.2</td></tr>
+      <tr><td>Large clamp</td><td class="n">81.9</td><td class="n">97.0</td><td class="n">97.0</td><td class="n">94.7</td><td class="n">90.0</td><td class="n">16.8</td></tr>
+      <tr><td>Extra large clamp</td><td class="n">79.4</td><td class="n">96.8</td><td class="n">96.8</td><td class="n">98.6</td><td class="n">88.2</td><td class="n">7.1</td></tr>
+      <tr><td>Foam brick</td><td class="n">85.9</td><td class="n">97.4</td><td class="n">97.4</td><td class="n">93.3</td><td class="n">92.8</td><td class="n">4.0</td></tr>
+      <tr class="ours"><td>All (pooled)</td><td class="n">87.7</td><td class="n">97.1</td><td class="n">92.9</td><td class="n">93.4</td><td class="n">89.1</td><td class="n">4.0</td></tr>
+    </tbody>
+  </table></div>
+    <p class="note">IoU: mean mask IoU against the visible-instance masks. AUC threshold: 10 cm. <i>e<sub>t</sub></i>: median translational error. All other values in %.</p>
+  </details>
+  <h3>False and missed instances on T-LESS</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Type of false instance</th><th class="n">Of generated (%)</th><th class="n">Of false (%)</th></tr></thead>
+    <tbody>
+      <tr><td>Another object at the location of a real one</td><td class="n">6.7</td><td class="n">84.4</td></tr>
+      <tr><td>Correct object, displaced by 10–40 mm</td><td class="n">0.9</td><td class="n">11.8</td></tr>
+      <tr><td>No matching annotated object nearby</td><td class="n">0.3</td><td class="n">3.8</td></tr>
+      <tr class="ours"><td>All false instances</td><td class="n">7.9</td><td class="n">100</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Missed instances: 19.3 % of the annotated instances. Correct instance: matched one-to-one to an annotated instance of the same object within 10 mm. Another object: annotated within 20 mm. Counts averaged over the frames of each scene and summed over the 20 scenes.</p>
   <h3>Processing time</h3>
-  <p>A scene of 250 RGB-D frames takes <b>30.1 ± 3.6 min</b> on a laptop workstation (NVIDIA RTX 2000 Ada with 8 GB, Intel Core i5-13600HX, 32 GB RAM), measured over 20 recorded scenes. The SAM-6D stage accounts for 59 % of the time.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Stage (min)</th><th class="n">Hand tools</th><th class="n">Labware items</th><th class="n">All</th></tr></thead>
+    <tbody>
+      <tr><td>Frame selection</td><td class="n">0.2 ± 0.0</td><td class="n">0.2 ± 0.0</td><td class="n">0.2 ± 0.0</td></tr>
+      <tr><td>SfM/MVS reconstruction</td><td class="n">6.7 ± 0.8</td><td class="n">8.6 ± 0.5</td><td class="n">7.6 ± 1.1</td></tr>
+      <tr><td>SAM-6D templates</td><td class="n">1.3 ± 0.0</td><td class="n">1.9 ± 0.6</td><td class="n">1.6 ± 0.5</td></tr>
+      <tr><td>SAM-6D seg. + pose</td><td class="n">16.5 ± 2.0</td><td class="n">19.2 ± 1.6</td><td class="n">17.9 ± 2.2</td></tr>
+      <tr><td>Consolidation</td><td class="n">0.1 ± 0.1</td><td class="n">0.0 ± 0.0</td><td class="n">0.1 ± 0.1</td></tr>
+      <tr><td>Annotation rendering</td><td class="n">2.4 ± 0.1</td><td class="n">3.1 ± 0.2</td><td class="n">2.8 ± 0.4</td></tr>
+      <tr class="ours"><td>Total per scene</td><td class="n">27.3 ± 2.5</td><td class="n">33.0 ± 1.5</td><td class="n">30.1 ± 3.6</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Mean ± sample std over 10 scenes per dataset and all 20 scenes (Hand tools: 3 object types; Labware items: 4 object types), each with 250 RGB-D frames. Workstation: NVIDIA RTX 2000 Ada (8 GB VRAM), Intel Core i5-13600HX, 32 GB RAM. These runs used a reconstruction overlap of 70 %, a fixed position tolerance (5 mm and 10 mm) and no scene-level selection; the latter takes a median of 6 s per YCB-V sequence and 14 s per T-LESS scene.</p>
 </section>
 
 <section id="gallery">
@@ -196,22 +330,28 @@ docker compose up        # user interface on http://localhost:8501</code></pre>
 <script>
 (function(){
   var steps=[
-    {nodes:['A'],t:'Record an RGB-D sequence',x:'A hand-held RGB-D camera is moved slowly around a static scene. About 250 aligned RGB and metric depth frames are recorded; the camera is calibrated once with a ChArUco board and the calibration is reused.',img:'media/step1_rgb.jpg'},
-    {nodes:['B'],t:'Select frames by overlap',x:'Two subsets of the frames are selected by visual overlap: a sparser one for the reconstruction and a denser one for pose estimation. All frames are kept for the final dataset.',img:'media/step_frames.jpg'},
-    {nodes:['C','D'],t:'Metric scene reconstruction',x:'COLMAP recovers the camera trajectory and a dense point cloud; the depth measurements of the sensor fix the metric scale, so the scene and the camera path are in metres.',img:'media/step2_recon.jpg',dark:'media/step2_recon_dark.jpg'},
-    {nodes:['E'],t:'Zero-shot pose estimation',x:'SAM-6D segments the known objects and estimates a pose in every selected frame from their CAD models, without object-specific training. Single frames are noisy; this is expected.',img:'media/step3_sam6d.jpg'},
-    {nodes:['F'],t:'Multi-frame pose consolidation',x:'The per-frame poses are transformed into the metric frame and merged by deterministic RANSAC with symmetry-aware orientation consensus. Several instances of an object are supported, and CAD symmetries are detected automatically.',img:'media/step4_ransac.jpg',dark:'media/step4_ransac_dark.jpg'},
-    {nodes:['G'],t:'Render the annotations',x:'The consolidated scene is rendered from every registered camera with BlenderProc. This also annotates the frames that SAM-6D never processed, with consistent instance identities.',img:'media/step5_overlay.jpg'},
-    {nodes:['H','I'],t:'Export the datasets',x:'RGB, metric depth, instance masks, boxes and 6DoF poses are written per frame and as Parquet tables for depth estimation, instance segmentation and pose estimation, ready for Hugging Face.',img:'media/step6_dataset.jpg'}
+    {t:'Record an RGB-D sequence',x:'A hand-held RGB-D camera is moved slowly around a static scene. About 250 aligned RGB and metric depth frames are recorded; the camera is calibrated once with a ChArUco board and the calibration is reused. The second input is a metric CAD model of every object.',img:'media/step1_rgb.jpg'},
+    {t:'Select frames by overlap',x:'Two subsets of the frames are selected by visual overlap: a sparser one for the reconstruction and a denser one for pose estimation. All frames are kept for the final dataset.',img:'media/step_frames.jpg'},
+    {t:'Metric scene reconstruction',x:'COLMAP recovers the camera trajectory and a dense point cloud; the depth measurements of the sensor fix the metric scale, so the scene and the camera path are in metres.',img:'media/step2_recon.jpg',dark:'media/step2_recon_dark.jpg'},
+    {t:'Zero-shot pose estimation',x:'SAM-6D segments the known objects and estimates a pose in every selected frame from their CAD models, without object-specific training. Single frames are noisy; this is expected.',img:'media/step3_sam6d.jpg'},
+    {t:'Multi-frame pose consolidation',x:'The per-frame poses are transformed into the metric frame and clustered for every object, with a size-dependent position tolerance and a symmetry-aware orientation estimate. Every cluster is measured against the instance masks and the sensor depth, and the clusters of all objects are selected jointly, resolving overlapping volumes. Uncertain results are flagged.',img:'media/step4_ransac.jpg',dark:'media/step4_ransac_dark.jpg'},
+    {t:'Render the annotations',x:'The consolidated scene is rendered from every registered camera with BlenderProc. This also annotates the frames that SAM-6D never processed, with consistent instance identities.',img:'media/step5_overlay.jpg'},
+    {t:'Export the datasets',x:'RGB, metric depth, instance masks, boxes and 6DoF poses are written per frame and as Parquet tables for depth estimation, instance segmentation and pose estimation, ready for Hugging Face.',img:'media/step6_dataset.jpg'}
   ];
   var nodes=[].slice.call(document.querySelectorAll('#flow .node'));
+  var wrap=document.getElementById('flowwrap');
   var edges=[].slice.call(document.querySelectorAll('#flow .edge'));
   var pic=document.getElementById('stepPic'),count=document.getElementById('stepCount'),title=document.getElementById('stepTitle'),text=document.getElementById('stepText'),bar=document.getElementById('bar'),playBtn=document.getElementById('play');
   var cur=0,playing=!window.matchMedia('(prefers-reduced-motion: reduce)').matches,start=0,raf=null,DUR=4500,hold=false;
   function show(i){
     cur=(i+steps.length)%steps.length; var s=steps[cur];
-    nodes.forEach(function(n){n.classList.toggle('on',s.nodes.indexOf(n.getAttribute('data-id'))>-1)});
-    edges.forEach(function(e){e.classList.toggle('on',s.nodes.indexOf(e.getAttribute('data-to'))>-1)});
+    var active=[];
+    nodes.forEach(function(n){var on=+n.getAttribute('data-step')===cur;n.classList.toggle('on',on);if(on)active.push(n)});
+    edges.forEach(function(e){e.classList.toggle('on',+e.getAttribute('data-step')===cur)});
+    if(wrap.scrollWidth>wrap.clientWidth&&active.length){
+      var x=active.reduce(function(m,n){return m+n.x.baseVal.value+n.width.baseVal.value/2},0)/active.length;
+      wrap.scrollTo({left:x/576.85*wrap.scrollWidth-wrap.clientWidth/2,behavior:'smooth'});
+    }
     count.textContent='Step '+(cur+1)+' of '+steps.length; title.textContent=s.t; text.textContent=s.x;
     pic.innerHTML=(s.dark?'<source media="(prefers-color-scheme: dark)" srcset="'+s.dark+'">':'')+'<img id="stepImg" alt="'+s.t+'" src="'+s.img+'">';
     start=performance.now();
@@ -221,7 +361,11 @@ docker compose up        # user interface on http://localhost:8501</code></pre>
     raf=requestAnimationFrame(tick);
   }
   function setPlay(v){playing=v;playBtn.textContent=v?'Pause':'Play';start=performance.now();if(!v)bar.style.width='0'}
-  nodes.forEach(function(n){n.addEventListener('click',function(){show(parseInt(n.getAttribute('data-step'),10));start=performance.now()})});
+  nodes.forEach(function(n){
+    function go(){show(parseInt(n.getAttribute('data-step'),10));start=performance.now()}
+    n.addEventListener('click',go);
+    n.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();go()}});
+  });
   document.getElementById('prev').onclick=function(){show(cur-1)};
   document.getElementById('next').onclick=function(){show(cur+1)};
   playBtn.onclick=function(){setPlay(!playing)};

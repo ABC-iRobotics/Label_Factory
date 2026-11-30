@@ -400,7 +400,7 @@ your own scenes.
    The wrapper renders headlessly with EGL; set `EGL_VENDOR_FILE` if your NVIDIA
    vendor file is in another location.
 
-Previously computed result tables are included in
+The result files of the paper are included in
 [`evaluation/ycbv/`](../evaluation/ycbv).
 
 ## Evaluate on T-LESS (BOP19)

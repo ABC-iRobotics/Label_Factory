@@ -1,0 +1,43 @@
+{
+  "datasets": [
+    "tless_01",
+    "tless_02",
+    "tless_03",
+    "tless_04",
+    "tless_05",
+    "tless_06",
+    "tless_07",
+    "tless_08",
+    "tless_09",
+    "tless_10",
+    "tless_11",
+    "tless_12",
+    "tless_13",
+    "tless_14",
+    "tless_15",
+    "tless_16",
+    "tless_17",
+    "tless_18",
+    "tless_19",
+    "tless_20"
+  ],
+  "target_instances": 6562,
+  "target_instances_with_estimate": 5696,
+  "adds_auc_10cm": 82.09516915574518,
+  "add_or_adds_auc_10cm": 81.48811338006703,
+  "median_translation_error_mm": 2.103457429725231,
+  "mean_mask_iou": 70.850440237004,
+  "instances": {
+    "correct": 111.43033333332666,
+    "false": 9.569666666666482,
+    "missed": 26.56966666666588,
+    "precision": 0.9209118457300246,
+    "recall": 0.8074661835748744,
+    "false_by_type": {
+      "correct object, displaced by 10-40 mm": 1.1293333333333322,
+      "no annotated object nearby": 0.36533333333333357,
+      "another object at the location of a real one": 8.074999999999983
+    },
+    "false_with_flag": 0.9999999999999989
+  }
+}
