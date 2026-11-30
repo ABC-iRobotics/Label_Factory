@@ -71,11 +71,12 @@ task-specific datasets that can be published to Hugging Face.
    objects from their CAD models. Templates are rendered with BlenderProc, with
    the textured model if one is available.
 4. **Multi-frame consolidation.** The poses are transformed into the common
-   metric frame and merged by deterministic RANSAC with symmetry-aware
-   orientation consensus. CAD symmetries are detected automatically, several
-   instances of an object are supported, and rarely detected objects are kept as
-   flagged low-support estimates. An optional check compares the CAD silhouette
-   with the segmentation masks.
+   metric frame and grouped into clusters by deterministic RANSAC with a
+   size-dependent position tolerance and symmetry-aware orientation consensus.
+   CAD symmetries are detected automatically and several instances of an object
+   are supported. The clusters of all objects are then selected jointly at scene
+   level using the instance masks and the measured depth, and overlapping volumes
+   are resolved. Uncertain results are flagged as unverified or low-support.
 5. **Annotation rendering.** The consolidated scene is rendered from every
    registered camera, which also annotates frames that SAM-6D never processed.
 6. **Dataset generation.** The annotations are written as per-frame JSON and

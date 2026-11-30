@@ -228,7 +228,7 @@ def annotation_lookup(dataset):
         return None, {}, set()
     objects = load_json(manifest)["objects"]
     ids = {int(o["object_id"]): int(o["object_name"].split("_")[1]) for o in objects}
-    # <object>_001 is the best-supported instance; extra instances are weaker clusters.
+    # <object>_001 is the highest-ranked instance; further instances are ranked lower.
     primary = {int(o["object_id"]) for o in objects if o["instance_name"].endswith("_001")}
     return masks, ids, primary
 

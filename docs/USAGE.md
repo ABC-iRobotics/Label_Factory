@@ -68,7 +68,7 @@ The main outputs, created by the steps below:
 ```text
 data/0000/
 ├── reconstruction/             sparse model, metric dense cloud, camera poses
-├── sam6d_sequences/<object>/   per-frame pose candidates and <object>_world_pose.json
+├── sam6d_sequences/<object>/   per-frame pose candidates, <object>_pose_clusters.json and <object>_world_pose.json
 ├── sam6d_scene/                annotations.json, instance masks, overlays, video
 └── publishing/                 file inventory and task-specific Parquet tables
 ```
@@ -183,10 +183,13 @@ object's templates and re-runs its SAM-6D stage. Use `--texture off` (or
 `LABEL_FACTORY_TEXTURE=off`) to ignore textures without deleting them, for example
 to compare textured and untextured runs.
 
-Run the sequence:
+Select the frames for pose estimation and run SAM-6D with several candidates per
+image:
 
 ```bash
-python scripts/SAM6D_batch_inference.py \
+python scripts/select_sam6d_frames.py \
+  --config scripts/configs/default.yaml --target-overlap 0.85
+python scripts/SAM6D_multi_instance_inference.py \
   --config scripts/configs/default.yaml \
   --python /path/to/conda/envs/sam6d/bin/python \
   --segmentor-model sam \
@@ -212,50 +215,65 @@ data/0000/sam6d_shared/ism/frames/<frame_id>/sam_proposals.npz
 
 This prevents rerunning SAM for every CAD object. PEM remains object-specific.
 
-Estimate stable world-coordinate poses and visualize them:
+### Multi-frame pose consolidation
 
 ```bash
-python scripts/RANSAC_object_pose.py --config scripts/configs/default.yaml
+python scripts/fit_multi_instance_poses.py --config scripts/configs/default.yaml
 python scripts/visualize_ransac_poses.py --config scripts/configs/default.yaml
 ```
 
+The consolidation has two levels:
+
+1. **Clustering** (`RANSAC_object_pose.py`), separately for every object: the
+   frame-level poses are transformed into the metric world frame, a
+   multi-instance position consensus with one vote per frame forms clusters
+   (tolerance = CAD bounding-box diagonal / 16, limited to 4-20 mm), and the
+   orientation of every cluster is found by a symmetry-aware consensus whose
+   tolerance grows from 5 to 30 degrees. A cluster needs at least 3 supporting
+   frames and 5 % of the frames with a candidate.
+2. **Scene-level selection** (`consolidate_scene.py`), jointly for all objects:
+   every cluster is measured against the instance masks and the sensor depth
+   (support, silhouette IoU, visible frames, free-space violation, explained depth
+   points). Eligible clusters (support at least 25 % of the visible frames) are
+   accepted in the order of support x IoU x (1 - violation) if at least half of the
+   depth points they explain are new. An object without an accepted cluster keeps
+   its best one, flagged `unverified` or `low_support`. Of two instances whose CAD
+   volumes overlap by half or more, the one with the smaller evidence is removed.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--translation-divisions` | 16 | size-dependent position tolerance; 0 uses `--translation-threshold` |
+| `--rotation-threshold-deg` / `--maximum-rotation-threshold-deg` | 5 / 30 | orientation tolerance |
+| `--minimum-inliers` / `--minimum-instance-frame-fraction` | 3 / 0.05 | cluster support |
+| `--support-visible-fraction` | 0.25 | eligibility relative to the visible frames |
+| `--scene-max-depth` | 1.0 | far limit (m) of the measured depth; increase it for distant scenes |
+| `--volume-overlap` | 0.5 | volume share at which two instances are in conflict |
+| `--no-scene-consolidation` | - | keep the clustering result of every object |
+
+These defaults do not guarantee error-free annotations and may need adaptation to
+the object shapes, the mask quality and the recording conditions. Check flagged
+poses.
+
+The results are `data/####/sam6d_sequences/<object>/<object>_world_pose.json`
+(consolidated instances with their `flag`) and `<object>_pose_clusters.json`
+(clusters before the scene-level selection, with the orientation status). An
+object without any remaining instance has no world pose file. The scene-level
+selection can be repeated alone with
+`python scripts/consolidate_scene.py --config ...`.
+
 In the UI, **Generate RANSAC visualization** embeds the position and axis-angle
-plots directly in the Pose RANSAC tab. The PNG files are also stored under
+plots of the pose-fitting tab. The PNG files are also stored under
 `data/####/sam6d_scene/ransac_visualizations/`.
 
-RANSAC is evaluated independently for each object. If some objects do not
-reach the required unique-frame support, their stale world-pose files are
-archived and the remaining successful objects continue through the workflow.
-The run summary is written to
+The clustering is evaluated independently for each object. Objects without the
+required support are reported and the remaining objects continue through the
+workflow. The run summary is written to
 `data/####/sam6d_sequences/ransac_run_summary.json`. The command fails only
 when no requested object produces a usable pose.
 
-**Rejecting look-alike objects (silhouette check).** Consistency between frames does
-not exclude a different object that merely resembles the CAD model: it produces a
-stable position cluster, sometimes the strongest one. After consolidation every
-cluster is therefore also checked against the CAD model itself. The CAD silhouette is
-projected at the fused pose into each supporting frame and compared with the instance
-mask the pose estimator used (median IoU over up to `--verification-max-frames`
-frames). Correctly matched objects typically reach 0.8-0.95; an object with a different
-geometry clearly less (for example 0.6 in the lab-ware scene that motivated the check).
-The IoU is always stored per instance as `silhouette_iou_median`. Clusters are removed
-only when a threshold is set:
-
-```bash
-python scripts/fit_multi_instance_poses.py \
-  --config scripts/configs/default.yaml --min-silhouette-iou 0.7
-```
-
-`0` (the default) keeps every cluster. The default can be set once with the
-environment variable `LABEL_FACTORY_MIN_SILHOUETTE_IOU` (for example in
-`compose.yaml`), and the UI offers it as **Min. silhouette IoU**. Rejected clusters are
-listed under `ransac.rejected_pose_clusters` with reason
-`silhouette_iou_below_threshold`; if all clusters of an object are rejected, the object
-is excluded like any other object without a usable pose, and the low-support fallback
-cannot bring it back. Thin objects and masks of poor quality lower the IoU, so choose
-the threshold from the values stored for the objects that you know are correct. The
-check uses surface samples and a z-buffer instead of a renderer, so it needs no extra
-dependencies.
+An additional, optional silhouette filter (`--min-silhouette-iou`, default 0 =
+off) rejects clusters whose CAD silhouette overlaps the observed masks too little.
+It is not used for the results of the paper.
 
 ## 5. Create the posed scene and frame annotations
 
@@ -361,7 +379,10 @@ your own scenes.
    ```
    Use `--scenes 48 49` to convert a subset and `--overwrite` to replace existing output.
 3. Run the pipeline for every `comparison_NN` configuration as described above
-   (calibration and capture are not needed).
+   (calibration and capture are not needed). The YCB-V sequences cover a small range
+   of viewpoints, so higher frame-selection overlaps were used: 0.975 for
+   `select_sam6d_frames.py`, and 0.90 for `reconstruct_rgbd_scene.py`
+   (0.925 for `comparison_03` and `comparison_04`).
 4. Evaluate ADD-S, ADD(-S), the BOP recall scores and the mask IoU:
    ```bash
    python scripts/evaluate_ycbv.py
@@ -374,12 +395,35 @@ your own scenes.
    git clone https://github.com/thodan/bop_toolkit external/bop_toolkit
    python3.9 -m venv external/bop_toolkit/.venv
    external/bop_toolkit/.venv/bin/python -m pip install -e external/bop_toolkit
-   scripts/run_bop19_eval.sh /path/to/BOP_root evaluation/ycbv/bop_results_labelfactory_all.csv
+   scripts/run_bop19_eval.sh /path/to/BOP_root evaluation/ycbv/bop_results_labelfactory_all.csv ycbv
    ```
    The wrapper renders headlessly with EGL; set `EGL_VENDOR_FILE` if your NVIDIA
    vendor file is in another location.
 
-The result tables of the paper are included in [`evaluation/ycbv/`](../evaluation/ycbv).
+Previously computed result tables are included in
+[`evaluation/ycbv/`](../evaluation/ycbv).
+
+## Evaluate on T-LESS (BOP19)
+
+1. Put `tless_test_primesense_all.zip`, `tless_models.zip` and `tless_base.zip` of
+   the BOP release into one folder.
+2. Convert the scenes. The static background around the turntable is removed with
+   the depth and the camera pose relative to the marker board, and a configuration
+   per scene is written to `data/configs/`:
+   ```bash
+   python scripts/convert_tless_bop19.py --bop-root /path/to/tless_zips \
+     --scenes $(seq 1 20)
+   ```
+3. Run the pipeline for every configuration with the default parameters. The
+   camera trajectory is estimated from the masked images.
+4. Evaluate with the targets of `tless_base.zip` (`tless/test_targets_bop19.json`).
+   The mask IoU is computed if the annotations have been rendered:
+   ```bash
+   python scripts/evaluate_tless.py --targets /path/to/test_targets_bop19.json
+   scripts/run_bop19_eval.sh /path/to/BOP_root \
+     evaluation/tless/labelfactory_tless-test.csv tless
+   ```
+   The script also reports the false and missed instances.
 
 ## 8. Measure the runtime
 

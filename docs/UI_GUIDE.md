@@ -288,16 +288,21 @@ The per-frame poses are transformed into the metric scene and combined into
 one robust pose per object instance: positions are clustered first, so the
 number of instances does not have to be known, then a RANSAC fit of the
 orientation is run in each cluster. Symmetric objects are handled
-automatically from the CAD model.
+automatically from the CAD model. Finally, the clusters of all objects are
+selected jointly at scene level: each is compared with the instance masks and the
+measured depth, and instances with overlapping volumes are resolved
+(see [`USAGE.md`](USAGE.md#multi-frame-pose-consolidation)).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Translation threshold (m)** | 0.01 | maximum distance of observations that belong to the same instance. Too small splits one object, too large merges neighbouring copies. Use about 0.005 for small hand tools. |
+| **Translation threshold (m)** | 0 (automatic) | maximum distance of observations that belong to the same instance. 0 ties it to the object size (bounding-box diagonal / 16, 4-20 mm). Too small splits one object, too large merges neighbouring copies. |
 | **Initial rotation threshold (deg)** | 5 | starting angular tolerance for the orientation fit. |
 | **Maximum rotation threshold (deg)** | 30 | the tolerance may be relaxed up to this value if needed. |
 | **Minimum inliers** | 3 | number of different frames that must support a pose. |
 | **CAD symmetry** | auto | `auto` detects rotational equivalences from the mesh; `none` treats all orientations as different. |
 | **Min. silhouette IoU** | 0 | optional verification: reject a pose if the CAD silhouette overlaps the observed masks with a lower median IoU. 0 keeps all clusters (the IoU is still stored). |
+| **Scene-level consolidation** | on | joint selection of the clusters of all objects. |
+| **Scene cloud depth limit (m)** | 1.0 | far limit of the measured depth used by the scene-level selection. |
 
 Press **Run pose fitting**. The **Fitted objects** panel then lists how many
 instances were found for each object, and which objects were not found.
@@ -405,13 +410,15 @@ examples; the format is described in [`DATASETS.md`](DATASETS.md).
 
 ## Typical settings and run times
 
-| Scene type | Frames | Translation threshold | Rotation threshold | Run time |
-|---|---|---|---|---|
-| Hand tools | 250 | 5 mm | 5° → 30° | ≈ 27 min |
-| Labware | 250 | 10 mm | 5° → 30° | ≈ 33 min |
+| Scene type | Frames | Run time |
+|---|---|---|
+| Hand tools | 250 | ≈ 27 min |
+| Labware | 250 | ≈ 33 min |
 
-The times are the measured averages on an RTX 2000 Ada Laptop GPU (8 GB) from
-the paper; the SAM-6D stage takes about 59 % of them.
+The times are measured averages on an RTX 2000 Ada Laptop GPU (8 GB), obtained
+with a reconstruction overlap of 0.70, a fixed translation threshold (5 mm and
+10 mm) and without the scene-level consolidation; the SAM-6D stage takes about
+59 % of them.
 
 ## Common problems
 
@@ -423,7 +430,7 @@ the paper; the SAM-6D stage takes about 59 % of them.
 | Calibration/recording window does not open in Docker | Run `xhost +local:docker` on the host before starting the container. |
 | *“This calibration is for … but the selected RGB stream is …”* | Select the resolution preset that matches the saved calibration, or calibrate again. |
 | Out of CUDA memory during reconstruction or SAM-6D | Lower **Maximum MVS image size**, use the `docker/pipeline.rtx2000.env` profile, process fewer frames with **Limit frame range**, or use `fastsam`. |
-| An object is *not found* in pose fitting | Check its masks in tab 4, lower the detection threshold, or increase the translation threshold slightly and re-run pose fitting. |
+| An object is *not found* in pose fitting | Check its masks in tab 4, lower the detection threshold, or set a slightly larger translation threshold and re-run pose fitting. For scenes recorded from more than 1 m, raise the scene cloud depth limit. |
 | Overlay is shifted | Check the model scale (tab 6), the STL real-world size and the calibration. |
 | Upload requirements never disappear | Enter `owner/name`, a token with write permission, and refresh the inventory. |
 
