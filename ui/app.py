@@ -1041,8 +1041,10 @@ with tab_sam6d:
         max_value=1.0,
         value=0.85,
         step=0.025,
-        help="Select a new set of RGB-D frames for ISM and PEM without rerunning or "
-             "changing the reconstruction. Higher values generally retain more frames.",
+        help="Target overlap of the RGB-D frames used by ISM and PEM; higher values "
+             "generally retain more frames. It is applied automatically on the first run; "
+             "to change an existing selection, press the button next to it. The "
+             "reconstruction is not affected.",
     )
     sam_selection_path = context.dataset / "sam6d_frame_selection.json"
     if sam_pairing_button_column.button(
@@ -1082,7 +1084,8 @@ with tab_sam6d:
     command = sam6d_command(
         context, object_name=object_name, segmentor=segmentor,
         stability=stability, detection=detection, start_frame=start_frame,
-        end_frame=end_frame, overwrite=sam_overwrite, check_only=False)
+        end_frame=end_frame, overwrite=sam_overwrite, check_only=False,
+        frame_overlap=float(sam_target_overlap))
     if sam_controls.button(
         "Run SAM-6D", disabled=not states[3].ready,
         help="Validate the RGB-D, camera, reconstruction, and STL inputs, then run "

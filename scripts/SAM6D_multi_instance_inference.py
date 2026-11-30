@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -21,6 +22,23 @@ def run(command: list[str | Path], cwd: Path) -> None:
     subprocess.run(rendered, cwd=cwd, check=True)
 
 
+def ensure_frame_selection(project: Path, config: Path, dataset: Path,
+                           target_overlap: float) -> None:
+    """Create the SAM-6D frame selection if the dataset has none (or an outdated one)."""
+    path = dataset / "sam6d_frame_selection.json"
+    if path.is_file():
+        selection = json.loads(path.read_text())
+        names = selection.get("image_names", [])
+        if names and all((dataset / "images" / name).is_file() for name in names):
+            print(f"Using the existing SAM-6D frame selection: {len(names)} frames at "
+                  f"{selection.get('target_overlap', float('nan')):.0%} target overlap")
+            return
+        print("The SAM-6D frame selection does not match the images; selecting again.")
+    run([sys.executable, project / "scripts/select_sam6d_frames.py",
+         "--config", config, "--dataset-dir", dataset,
+         "--target-overlap", target_overlap], project)
+
+
 def main() -> int:
     project = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
@@ -34,6 +52,10 @@ def main() -> int:
     parser.add_argument("--det-score-thresh", type=float, default=0.2)
     parser.add_argument("--mask-iou-threshold", type=float, default=0.8)
     parser.add_argument("--containment-threshold", type=float, default=0.9)
+    parser.add_argument("--frame-overlap", type=float, default=0.85,
+                        help="Target overlap of the SAM-6D frame selection, used when the "
+                             "dataset has no selection yet (default: 0.85). An existing "
+                             "selection is kept; change it with select_sam6d_frames.py.")
     parser.add_argument("--start-frame", type=int)
     parser.add_argument("--end-frame", type=int)
     parser.add_argument("--overwrite", action="store_true")
@@ -81,6 +103,7 @@ def main() -> int:
     dataset_config = yaml.safe_load(config.read_text())
     dataset = dataset_path(dataset_config["path"], dataset_config["dataset_id"])
     durations = {}
+    ensure_frame_selection(project, config, dataset, args.frame_overlap)
 
     def timed(name: str, command: list[str | Path]) -> None:
         started = time.monotonic()

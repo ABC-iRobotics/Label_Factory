@@ -273,6 +273,8 @@ def main() -> int:
     # profiles have started successfully.
     prepare_output(images_dir, args.overwrite)
     prepare_output(depth_dir, args.overwrite)
+    # a selection made for an earlier recording does not apply to the new frames
+    (images_dir.parent / "sam6d_frame_selection.json").unlink(missing_ok=True)
 
     # Write a capture-specific copy while retaining the user's calibrated K.
     camera_output = dict(calibrated)

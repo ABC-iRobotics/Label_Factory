@@ -20,5 +20,6 @@ dependencies:
       - imageio-ffmpeg
       - plyfile
       - trimesh
+      - pycocotools
       - pyrealsense2
       - pycolmap-cuda12==4.0.4

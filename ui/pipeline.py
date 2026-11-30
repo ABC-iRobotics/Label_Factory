@@ -335,7 +335,8 @@ def reconstruction_command(context: WorkflowContext, *, device: str,
 def sam6d_command(context: WorkflowContext, *, object_name: str | None,
                   segmentor: str, stability: float, detection: float,
                   start_frame: int | None, end_frame: int | None,
-                  overwrite: bool, check_only: bool) -> list[str]:
+                  overwrite: bool, check_only: bool,
+                  frame_overlap: float = 0.85) -> list[str]:
     script = (
         "SAM6D_batch_inference.py"
         if check_only else "SAM6D_multi_instance_inference.py"
@@ -356,6 +357,8 @@ def sam6d_command(context: WorkflowContext, *, object_name: str | None,
         command.append("--overwrite")
     if check_only:
         command.append("--check-inputs")
+    else:
+        command.extend(("--frame-overlap", str(frame_overlap)))
     return command
 
 
