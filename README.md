@@ -101,34 +101,19 @@ YCB-V: 12 sequences; T-LESS: 20 scenes. AUC threshold: 10 cm; on T-LESS, ADD(-S)
 removed with the depth and the dataset camera pose relative to the marker board,
 so these results are not directly comparable with published T-LESS results.
 
-#### Comparison on YCB-V and effect of the consolidation
+#### Effect of the multi-frame consolidation
 
-| Method | Input | Train | Views | Cam. | ADD-S | ADD(-S) | MSSD | MSPD | BOP AR | mIoU |
-|---|---|---|---|---|---|---|---|---|---|---|
-| *Trained single-view methods* |  |  |  |  |  |  |  |  |  |  |
-| PoseCNN | RGB | yes | 1 | – | 75.8 | 59.9 | – | – | – | – |
-| DenseFusion | RGB-D | yes | 1 | – | 91.2 | 82.9 | – | – | – | – |
-| PVN3D | RGB-D | yes | 1 | – | 95.5 | 91.8 | – | – | – | – |
-| FFB6D | RGB-D | yes | 1 | – | 96.6 | 92.7 | – | – | – | – |
-| GDR-Net | RGB | yes | 1 | – | 91.6 | 84.3 | – | – | – | – |
-| CosyPose | RGB | yes | 1 | – | 89.8 | 84.5 | – | – | – | – |
-| *Zero-shot single-view methods* |  |  |  |  |  |  |  |  |  |  |
-| MegaPose | RGB(-D) | no | 1 | – | – | – | – | – | 65.3 | – |
-| FoundationPose | RGB-D | no | 1 | – | 97.4 | 91.5 | – | – | – | – |
-| SAM-6D (published) | RGB-D | no | 1 | – | – | – | – | – | 77.6 | – |
-| SAM-6D (8 GB config.)‡ | RGB-D | no | 1 | – | 88.9 | 81.5 | 79.7 | 73.9 | – | 76.9 |
-| *Multi-view methods* |  |  |  |  |  |  |  |  |  |  |
-| CosyPose (5 views) | RGB | yes | 5 | est. | 93.4 | – | – | – | – | – |
-| CosyPose MV† | RGB | – | multi | est. | – | – | – | – | 79.2 | – |
-| AlignPose† | RGB | no | multi | given | – | – | – | – | 83.9 | – |
-| *Proposed framework* |  |  |  |  |  |  |  |  |  |  |
-| **Label Factory (1,673 targets)‡** | RGB-D | no | 17–43/75 | est. | 97.0 | 93.0 | 93.3 | 89.1 | – | 87.8 |
-| **Label Factory (4,123 targets)** | RGB-D | no | 17–43/75 | est. | 97.1 | 92.9 | 93.4 | 89.1 | 89.0 | 87.7 |
+YCB-V, on the 1,673 targets of the frames processed by SAM-6D. The baseline takes
+the best-scoring SAM-6D candidate of each frame (8 GB GPU configuration of this
+work); targets without a candidate count as failures.
 
-Train: trained on YCB-V. Cam.: camera poses given or estimated (est.). –: not applicable, not reported or not computed. † From the AlignPose paper, FoundPose initialization. ‡ Evaluated on the 1,673 targets of the frames processed by SAM-6D, with targets without a candidate counted as failures; SAM-6D (8 GB) is the single-frame baseline without consolidation. Literature values are taken from the respective publications; their
-inputs and evaluation protocols partly differ, so the comparison is indicative
-(sources: [`literature_ycbv.csv`](evaluation/ycbv/literature_ycbv.csv),
-[AlignPose](https://arxiv.org/abs/2512.20538)).
+| Metric | Single frame (SAM-6D) | Label Factory |
+|---|---|---|
+| ADD-S AUC | 88.9 | 97.0 |
+| ADD(-S) AUC | 81.5 | 93.0 |
+| AR MSSD | 79.7 | 93.3 |
+| AR MSPD | 73.9 | 89.1 |
+| mIoU | 76.9 | 87.8 |
 
 <details>
 <summary>Accuracy per YCB-V sequence</summary>
