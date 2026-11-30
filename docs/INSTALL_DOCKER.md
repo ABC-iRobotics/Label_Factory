@@ -196,6 +196,9 @@ docker compose down        # stop; the bind-mounted data stays
 xhost -local:docker
 ```
 
+The scripts and the interface are copied into the image, so rebuild it after every
+update of the repository.
+
 ## Why is the image large?
 
 The image is about 23.5 GB. The approximate shares, from the layer sizes of

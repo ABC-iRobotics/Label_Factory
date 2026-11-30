@@ -14,9 +14,11 @@ described in [`INSTALL_DOCKER.md`](INSTALL_DOCKER.md) and
 - [2. Record an aligned RGB-D sequence](#2-record-an-aligned-rgb-d-sequence)
 - [3. Reconstruct and scale the scene](#3-reconstruct-and-scale-the-scene)
 - [4. Known-object poses with SAM-6D](#4-known-object-poses-with-sam-6d)
+  - [Multi-frame pose consolidation](#multi-frame-pose-consolidation)
 - [5. Create the posed scene and frame annotations](#5-create-the-posed-scene-and-frame-annotations)
 - [6. Review and publish to Hugging Face](#6-review-and-publish-to-hugging-face)
 - [7. Evaluate on YCB-Video (BOP19)](#7-evaluate-on-ycb-video-bop19)
+- [Evaluate on T-LESS (BOP19)](#evaluate-on-t-less-bop19)
 - [8. Measure the runtime](#8-measure-the-runtime)
 - [Troubleshooting](#troubleshooting)
 - [Reproducibility checklist](#reproducibility-checklist)
@@ -67,10 +69,15 @@ The main outputs, created by the steps below:
 
 ```text
 data/0000/
-├── reconstruction/             sparse model, metric dense cloud, camera poses
-├── sam6d_sequences/<object>/   per-frame pose candidates, <object>_pose_clusters.json and <object>_world_pose.json
-├── sam6d_scene/                annotations.json, instance masks, overlays, video
-└── publishing/                 file inventory and task-specific Parquet tables
+├── reconstruction_frame_selection.json   frames used for dense reconstruction
+├── sam6d_frame_selection.json            frames used for pose estimation
+├── reconstruction/                       sparse model, metric dense cloud, camera poses
+├── sam6d_shared/                         SAM proposals shared by all objects
+├── experimental_multi_instance/          candidates and poses of every processed frame
+├── sam6d_sequences/<object>/             templates, <object>_pose_clusters.json, <object>_world_pose.json
+├── sam6d_scene/                          annotations.json, instance masks, overlays, video
+├── pipeline_timings.json                 wall-clock time of every stage
+└── publishing/                           file inventory and task-specific Parquet tables
 ```
 
 ## 1. Camera calibration
@@ -132,6 +139,10 @@ python scripts/reconstruct_rgbd_scene.py \
   --config scripts/configs/default.yaml
 ```
 
+Structure from motion runs on all frames, so that every frame obtains a camera
+pose. Dense reconstruction uses a subset selected by visual overlap
+(`--target-overlap`, default 0.80, or `FRAME_SELECTION_TARGET_OVERLAP`).
+
 Use `--overwrite` only when the existing reconstruction may be replaced. To
 perform metric scaling separately:
 
@@ -183,12 +194,16 @@ object's templates and re-runs its SAM-6D stage. Use `--texture off` (or
 `LABEL_FACTORY_TEXTURE=off`) to ignore textures without deleting them, for example
 to compare textured and untextured runs.
 
-Select the frames for pose estimation and run SAM-6D with several candidates per
-image:
+Run SAM-6D with several candidates per image. If the dataset has no pose-estimation
+frame selection yet, it is created first with an overlap of 0.85
+(`--frame-overlap`). An existing selection is kept; change it with:
 
 ```bash
 python scripts/select_sam6d_frames.py \
   --config scripts/configs/default.yaml --target-overlap 0.85
+```
+
+```bash
 python scripts/SAM6D_multi_instance_inference.py \
   --config scripts/configs/default.yaml \
   --python /path/to/conda/envs/sam6d/bin/python \
@@ -261,8 +276,8 @@ object without any remaining instance has no world pose file. The scene-level
 selection can be repeated alone with
 `python scripts/consolidate_scene.py --config ...`.
 
-In the UI, **Generate RANSAC visualization** embeds the position and axis-angle
-plots of the pose-fitting tab. The PNG files are also stored under
+In the UI, **Generate pose-fitting visualization** shows the position and
+axis-angle plots in the pose-fitting tab. The PNG files are also stored under
 `data/####/sam6d_scene/ransac_visualizations/`.
 
 The clustering is evaluated independently for each object. Objects without the
@@ -277,14 +292,17 @@ It is not used for the results of the paper.
 
 ## 5. Create the posed scene and frame annotations
 
-After RANSAC has produced stable world-coordinate object poses, construct the
-scene and render masks for every registered camera:
+After the pose consolidation, construct the scene, render the masks for every
+registered camera and create the overlays:
 
 ```bash
-python scripts/create_blender_scene_annotations.py \
+python scripts/generate_scene_annotations.py \
   --config scripts/configs/default.yaml \
   --python /path/to/conda/envs/sam6d/bin/python
 ```
+
+It runs `create_blender_scene_annotations.py` and
+`visualize_scene_annotations.py`; both can also be called separately.
 
 Objects without a valid current `*_world_pose.json` are reported and excluded
 from the Blender scene. They are also recorded under `excluded_objects` in the
@@ -298,18 +316,12 @@ different unit. Generated scene data is stored under:
 data/0000/sam6d_scene/
 ├── annotations.json
 ├── masks/
-└── segmentation_raw/
+├── segmentation_raw/
+└── visualizations/
 ```
 
-Create RGB overlays with a stable, visible color for each object instance:
-
-```bash
-python scripts/visualize_scene_annotations.py \
-  --config scripts/configs/default.yaml \
-  --overwrite
-```
-
-The overlays are written to `data/0000/sam6d_scene/visualizations/`.
+The RGB overlays, with a stable, visible color for each object instance, are
+written to `data/0000/sam6d_scene/visualizations/`.
 
 Encode the overlays as a 20 FPS MP4:
 
@@ -383,9 +395,10 @@ your own scenes.
    of viewpoints, so higher frame-selection overlaps were used: 0.975 for
    `select_sam6d_frames.py`, and 0.90 for `reconstruct_rgbd_scene.py`
    (0.925 for `comparison_03` and `comparison_04`).
-4. Evaluate ADD-S, ADD(-S), the BOP recall scores and the mask IoU:
+4. Evaluate ADD-S, ADD(-S), the BOP recall scores and the mask IoU (the latter
+   needs the rendered annotations):
    ```bash
-   python scripts/evaluate_ycbv.py
+   python scripts/evaluate_ycbv.py --bop-root /path/to/BOP/ycbv
    ```
    Results are written to `evaluation/ycbv/` (`summary.json`, `per_object.csv`,
    `per_target.csv`, tables in Markdown and LaTeX, and BOP-format result CSVs).
@@ -414,8 +427,9 @@ The result files of the paper are included in
    python scripts/convert_tless_bop19.py --bop-root /path/to/tless_zips \
      --scenes $(seq 1 20)
    ```
-3. Run the pipeline for every configuration with the default parameters. The
-   camera trajectory is estimated from the masked images.
+3. Run the pipeline for every configuration with the default parameters (steps 3
+   to 5, for example with `--config data/configs/tless_01.yaml`). The camera
+   trajectory is estimated from the masked images.
 4. Evaluate with the targets of `tless_base.zip` (`tless/test_targets_bop19.json`).
    The mask IoU is computed if the annotations have been rendered:
    ```bash
@@ -485,7 +499,7 @@ frames should be skipped instead of becoming pose estimates.
 - `mvs_filtered_metric.ply` and `camera_poses_metric.json` exist.
 - Every STL filename matches its intended object name.
 - SAM-6D templates were generated with the correct CAD scale.
-- RANSAC outputs were visually checked before annotation generation.
+- The consolidated poses, in particular the flagged ones, were checked before annotation generation.
 - Annotation masks align with the source RGB frames.
 - Every command runs in its intended Conda environment.
 

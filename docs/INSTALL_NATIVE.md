@@ -44,8 +44,6 @@ Miniconda) and open a new shell.
 
 ## 3. Reconstruction environment (`label-factory`)
 
-
-
 ```bash
 conda env create -f environment.yml
 conda activate label-factory
@@ -59,8 +57,6 @@ CUDA 12. If it reports `False`, install a CUDA-enabled
 [COLMAP](https://colmap.github.io/install.html) and PyCOLMAP build instead.
 
 ## 4. SAM-6D environment (`sam6d`)
-
-
 
 ```bash
 conda create -n sam6d python=3.9.18 pip=24.0 -y
@@ -163,8 +159,6 @@ RealSense udev rules from the
 and reconnect the camera. Use a USB 3 port and cable.
 
 ## 9. Check and start
-
-
 
 ```bash
 conda activate label-factory

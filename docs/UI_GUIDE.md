@@ -6,10 +6,11 @@ of the application from left to right, from an empty dataset to a reviewed
 Hugging Face upload.
 
 Every screenshot exists in a light and a dark variant; GitHub shows the one that
-matches your colour theme automatically. The screenshots show a finished labware scene (dataset `0001_`, 250 RGB-D frames,
-CAD models of a tube holder, a slide holder, two tube types and an Eppendorf
-rack). The camera was not connected when the screenshots were taken, so the
-camera list in the Capture tab is empty.
+matches your colour theme automatically. The screenshots show a finished labware
+scene (dataset `0001_`, 250 RGB-D frames, CAD models of a tube holder, a slide
+holder, a tube and an Eppendorf rack) with the default settings. The camera was
+not connected when the screenshots were taken, so the camera list in the Capture
+tab is empty.
 
 > The command-line equivalent of every step is described in
 > [`USAGE.md`](USAGE.md). The UI always runs those same scripts and keeps the
@@ -130,11 +131,19 @@ Skip this tab if you already have an RGB-D sequence (see
 - **Connected camera.** The connected Intel RealSense cameras are listed with
   their serial numbers. Press **Refresh connected cameras** after plugging a
   camera in. Without a camera the controls stay visible with a fallback preset.
-- **Capture resolution preset.** The default is RGB 640×480 with depth 640×480.
-  The higher-detail preset records 1280×720 RGB with 848×480 depth. Depth is
-  always aligned to RGB and saved in millimetres.
-- **Capture FPS.** 30 FPS is recommended; lower it only if the USB connection
-  cannot keep up.
+- **Capture resolution preset.** The presets depend on the camera model, the first
+  one is the recommended one. Depth is always aligned to RGB and saved in
+  millimetres.
+
+  | Camera | Presets (RGB / depth), approximate range |
+  |---|---|
+  | D455, D456 | 1280×800 / 640×360 close (recommended), / 848×480 balanced, / 1280×720 long |
+  | D435 | 1280×720 / 848×480 (recommended); 640×480 / 640×480; 1280×720 / 1280×720 long |
+  | D415 | 1280×720 / 640×480 (recommended); 640×480 / 640×480; 1280×720 / 1280×720 long |
+  | other | 640×480 / 640×480 (recommended); 1280×720 / 848×480 |
+
+- **Capture FPS.** 6 to 30 FPS; 30 is recommended, lower it only if the USB
+  connection cannot keep up.
 
 ### Camera calibration
 
@@ -149,7 +158,8 @@ and RGB resolution** and then reused for every recording.
 - For a new calibration, print a ChArUco board and enter its measured
   geometry: dictionary (`DICT_5X5_100` by default), squares in X and Y, the
   **measured** square and marker lengths in metres, and the number of views
-  (25 by default).
+  (25 by default). The default geometry is 7 × 5 squares with 30 mm squares and
+  23 mm markers; **Maximum displayed markers** only affects the preview.
 - Press **Start calibration**. A native window opens:
 
   | Key | Action |
@@ -211,7 +221,7 @@ The defaults work for the 250-frame scenes of the paper; usually you only press
 | **Compute device** | `auto` uses CUDA when available. Dense reconstruction itself needs CUDA. |
 | **Maximum MVS image size** | `-1` keeps the full resolution. Use a smaller value (for example 1000) on GPUs with little memory. |
 | **Geometric consistency** | extra consistency pass between views: more reliable dense cloud, longer run time. |
-| **Target frame overlap** | which frames are selected for dense reconstruction. Higher keeps more similar views, lower keeps fewer and more distinct ones. |
+| **Target frame overlap** | which frames are selected for dense reconstruction (default 0.80). Higher keeps more similar views, lower keeps fewer and more distinct ones. Structure from motion always uses all frames. |
 | **Replace existing reconstruction** | required to recompute a finished reconstruction. |
 
 An error box appears if the selected Python has no CUDA-enabled PyCOLMAP.
@@ -257,7 +267,7 @@ objects, and the pose network estimates a 6D pose for every matched mask.
 | **Segmentor** | `sam` (best masks, default) or `fastsam` (faster, lighter). |
 | **Stability threshold** | minimum SAM mask-stability score (0.85). Higher keeps fewer, more stable proposals. |
 | **Detection threshold** | minimum object-matching score (0.20). Lower keeps more candidates, with more false detections. |
-| **SAM-6D frame overlap** / **Recompute SAM-6D frame selection** | picks the image subset used for inference without touching the reconstruction. |
+| **SAM-6D frame overlap** / **Recompute SAM-6D frame selection** | picks the image subset used for inference (default 0.85) without touching the reconstruction. The first run applies it automatically; to change an existing selection, press the button. |
 | **Limit frame range** | processes only a start–end interval of frame IDs, useful for a quick test. |
 | **Replace existing SAM-6D results** | recompute instead of reusing finished results. |
 
@@ -307,6 +317,12 @@ measured depth, and instances with overlapping volumes are resolved
 Press **Run pose fitting**. The **Fitted objects** panel then lists how many
 instances were found for each object, and which objects were not found.
 
+Results that are less certain carry a flag in the pose files
+(`data/<name>/sam6d_sequences/<object>/<object>_world_pose.json`):
+`unverified` (the object kept its best eligible cluster, although the selection did
+not accept it) or `low_support` (too few supporting frames). Check these poses in
+the overlays.
+
 ### Checking the result
 
 <picture>
@@ -320,9 +336,9 @@ instance centres in world coordinates, with the number of supporting frames
 axis-angle form.
 
 **Continue when** the instance positions agree with the physical scene and the
-instance counts are plausible. Objects with few inliers are less reliable and
-may deserve a re-run with different thresholds; objects that were *not found*
-are simply left out of the annotation.
+instance counts are plausible. Objects with few inliers or a flag are less
+reliable and may deserve a re-run with different settings; objects that were *not
+found* are simply left out of the annotation.
 
 ## 6. Scene and annotation
 
