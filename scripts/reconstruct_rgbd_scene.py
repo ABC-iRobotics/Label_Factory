@@ -290,7 +290,7 @@ def parse_args() -> argparse.Namespace:
         "--target-overlap", type=float,
         default=float(os.environ.get(
             "FRAME_SELECTION_TARGET_OVERLAP",
-            os.environ.get("CAPTURE_TARGET_OVERLAP", "0.70"),
+            os.environ.get("CAPTURE_TARGET_OVERLAP", "0.80"),
         )),
         help="Target overlap used to select MVS and SAM-6D keyframes.",
     )

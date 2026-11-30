@@ -497,6 +497,18 @@ def ransac_orientation(
     return refined, final_inliers, errors
 
 
+def position_tolerance(object_path: Path, model_scale: float, divisions: float,
+                       fixed_threshold: float) -> float:
+    """Position-consensus tolerance in metres, tied to the size of the CAD model."""
+    if divisions <= 0:
+        return fixed_threshold
+    import trimesh
+
+    mesh = trimesh.load(object_path, force="mesh", process=False)
+    diagonal = float(np.linalg.norm(mesh.extents)) * model_scale
+    return float(np.clip(diagonal / divisions, 0.004, 0.020))
+
+
 def parse_args() -> argparse.Namespace:
     project = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
@@ -539,7 +551,22 @@ def parse_args() -> argparse.Namespace:
         help="Optional CAD override; defaults to objects/stl/<object-name>.stl.",
     )
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--translation-threshold", type=float, default=0.01)
+    parser.add_argument(
+        "--translation-divisions",
+        type=float,
+        default=16.0,
+        help=(
+            "Size-dependent position tolerance: CAD bounding-box diagonal divided by "
+            "this value, limited to 4-20 mm (default: 16). 0 uses the fixed "
+            "--translation-threshold instead."
+        ),
+    )
+    parser.add_argument(
+        "--translation-threshold",
+        type=float,
+        default=0.01,
+        help="Fixed position tolerance in metres, used only with --translation-divisions 0.",
+    )
     parser.add_argument("--rotation-threshold-deg", type=float, default=5.0)
     parser.add_argument(
         "--maximum-rotation-threshold-deg",
@@ -676,6 +703,11 @@ def run_object(
     )
     if not object_path.is_file():
         raise FileNotFoundError(object_path)
+    translation_threshold = position_tolerance(
+        object_path, args.model_scale, args.translation_divisions,
+        args.translation_threshold,
+    )
+    print(f"{object_name}: position tolerance {translation_threshold * 1000:.1f} mm")
     object_output = dataset / "sam6d_sequences" / object_name
     poses_path = (
         args.poses.expanduser().resolve()
@@ -765,7 +797,7 @@ def run_object(
                 matrices[indices],
                 score_array[indices],
                 frame_id_array[indices],
-                args.translation_threshold,
+                translation_threshold,
                 args.minimum_inliers,
             )
         except RuntimeError:
@@ -919,7 +951,6 @@ def run_object(
     )
     instance_results = []
     rejected_clusters = []
-    position_suppression_threshold = args.translation_threshold * 2.0
     for instance in support_candidates:
         if instance["number_of_position_inliers"] < automatic_support_threshold:
             rejected_clusters.append(
@@ -927,28 +958,6 @@ def run_object(
                     "number_of_inliers": instance["number_of_position_inliers"],
                     "translation": instance["translation"],
                     "reason": "insufficient_unique_frame_support",
-                }
-            )
-            continue
-        translation = np.asarray(instance["translation"], dtype=np.float64)
-        duplicate_of = next(
-            (
-                accepted
-                for accepted in instance_results
-                if np.linalg.norm(
-                    translation
-                    - np.asarray(accepted["translation"], dtype=np.float64)
-                ) <= position_suppression_threshold
-            ),
-            None,
-        )
-        if duplicate_of is not None:
-            rejected_clusters.append(
-                {
-                    "number_of_inliers": instance["number_of_position_inliers"],
-                    "translation": instance["translation"],
-                    "reason": "duplicate_position_cluster",
-                    "duplicate_of": duplicate_of["instance_id"],
                 }
             )
             continue
@@ -1066,7 +1075,7 @@ def run_object(
         "world_from_object": primary["world_from_object"],
         "ransac": {
             "estimation_mode": "position_then_orientation",
-            "translation_threshold_m": args.translation_threshold,
+            "translation_threshold_m": translation_threshold,
             "rotation_threshold_deg": args.rotation_threshold_deg,
             "maximum_rotation_threshold_deg": (
                 args.maximum_rotation_threshold_deg
@@ -1084,7 +1093,6 @@ def run_object(
             "min_surface_explained": args.min_surface_explained,
             "min_mask_containment": args.min_mask_containment,
             "automatic_support_threshold_frames": automatic_support_threshold,
-            "position_suppression_threshold_m": position_suppression_threshold,
             "number_of_candidate_frames": candidate_frame_count,
             "number_of_candidate_observations": len(frame_ids),
             "number_of_raw_pose_clusters": len(raw_instance_results),

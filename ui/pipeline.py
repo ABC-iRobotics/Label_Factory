@@ -127,6 +127,10 @@ def stage_states(context: WorkflowContext) -> list[StageState]:
                       if complete_multi_instance_aggregate(name))
     world_poses = sum(1 for name in objects
                       if (sequence_root / name / f"{name}_world_pose.json").is_file())
+    # an object without an instance after the scene-level selection keeps only its clusters
+    fitted = sum(1 for name in objects
+                 if any((sequence_root / name / f"{name}_{kind}.json").is_file()
+                        for kind in ("world_pose", "pose_clusters")))
     annotation_path = dataset / "sam6d_scene/annotations.json"
     return [
         StageState("Calibration", True, (dataset / "camera.json").is_file(),
@@ -146,7 +150,7 @@ def stage_states(context: WorkflowContext) -> list[StageState]:
                    bool(objects) and pose_inputs == len(objects),
                    f"{len(objects)} STL objects, {pose_inputs} pose sequences"),
         StageState("Pose Fitting", pose_inputs > 0,
-                   bool(objects) and world_poses == len(objects),
+                   bool(objects) and fitted == len(objects),
                    f"{world_poses}/{len(objects)} object pose files"),
         StageState("Scene annotations", world_poses > 0, annotation_path.is_file(),
                    "annotations.json found" if annotation_path.is_file()
@@ -315,7 +319,7 @@ def recording_command(context: WorkflowContext, *, width: int, height: int,
 def reconstruction_command(context: WorkflowContext, *, device: str,
                            overwrite: bool, max_image_size: int,
                            geometric_consistency: bool,
-                           target_overlap: float = 0.7) -> list[str]:
+                           target_overlap: float = 0.8) -> list[str]:
     command = script_command(
         context, "reconstruct_rgbd_scene.py", "--config", context.config,
         "--device", device, "--max-image-size", str(max_image_size),
@@ -368,15 +372,21 @@ def sam6d_frame_selection_command(
 def ransac_command(context: WorkflowContext, *, object_name: str | None,
                    translation: float, rotation: float, maximum_rotation: float,
                    minimum_inliers: int, symmetry: str,
-                   min_silhouette_iou: float = 0.0) -> list[str]:
+                   min_silhouette_iou: float = 0.0,
+                   scene_consolidation: bool = True,
+                   scene_max_depth: float = 1.0) -> list[str]:
     command = script_command(
         context, "fit_multi_instance_poses.py", "--config", context.config,
-        "--translation-threshold", str(translation),
         "--rotation-threshold-deg", str(rotation),
         "--maximum-rotation-threshold-deg", str(maximum_rotation),
         "--minimum-inliers", str(minimum_inliers), "--symmetry-mode", symmetry,
         "--min-silhouette-iou", str(min_silhouette_iou),
+        "--scene-consolidation" if scene_consolidation else "--no-scene-consolidation",
+        "--scene-max-depth", str(scene_max_depth),
     )
+    if translation > 0:                      # fixed instead of size-dependent tolerance
+        command.extend(("--translation-divisions", "0",
+                        "--translation-threshold", str(translation)))
     if object_name:
         command.extend(("--object-name", object_name))
     return command

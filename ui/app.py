@@ -481,10 +481,12 @@ with tab_guide:
             "Position clustering runs first, allowing separate physical instances to emerge without "
             "requiring their count in advance. Orientation RANSAC then runs independently inside each "
             "position cluster, rejects outliers, relaxes its angular tolerance when supported, and "
-            "compares equivalent rotations for symmetric meshes.\n\n"
+            "compares equivalent rotations for symmetric meshes. Finally, the clusters of all "
+            "objects are selected jointly at scene level: each is measured against the instance "
+            "masks and the sensor depth, and instances with overlapping volumes are resolved.\n\n"
             "**Understand the controls**\n\n"
             "The translation threshold decides how close observations must be to represent the same "
-            "instance. Minimum inliers specifies how many unique frames must support a fitted pose. "
+            "instance; by default it follows the object size. Minimum inliers specifies how many unique frames must support a fitted pose. "
             "Thresholds that are too small fragment one object; thresholds that are too large may "
             "merge nearby copies.\n\n"
             "**Continue when**\n\n"
@@ -966,7 +968,7 @@ with tab_reconstruction:
         "Target frame overlap",
         min_value=0.0,
         max_value=1.0,
-        value=0.7,
+        value=0.8,
         step=0.025,
         help="Target overlap between frames selected for dense reconstruction and "
              "SAM-6D. Higher values retain more similar views; lower values select "
@@ -1037,7 +1039,7 @@ with tab_sam6d:
         "SAM-6D frame overlap",
         min_value=0.0,
         max_value=1.0,
-        value=0.7,
+        value=0.85,
         step=0.025,
         help="Select a new set of RGB-D frames for ISM and PEM without rerunning or "
              "changing the reconstruction. Higher values generally retain more frames.",
@@ -1219,9 +1221,11 @@ with tab_pose:
     )
     c1, c2, c3 = pose_controls.columns(3)
     translation = c1.number_input(
-        "Translation threshold (m)", value=0.01, min_value=0.0001,
+        "Translation threshold (m)", value=0.0, min_value=0.0, step=0.001,
         format="%.4f",
-        help="Maximum position distance for per-frame estimates to belong to the same object-instance cluster.")
+        help="Maximum position distance for per-frame estimates to belong to the same "
+             "object-instance cluster. 0 (default) ties it to the object size: CAD bounding-box "
+             "diagonal / 16, limited to 4-20 mm.")
     rotation = c2.number_input(
         "Initial rotation threshold (deg)", value=5.0, min_value=0.1,
         help="Initial angular tolerance used when selecting a consistent orientation inside each position cluster.")
@@ -1242,11 +1246,20 @@ with tab_pose:
              "observed instance masks with a median IoU below this value. Removes objects that "
              "look like the model but have a different geometry (about 0.7). 0 keeps every "
              "cluster; the IoU is stored in the pose file either way.")
+    scene_consolidation = c1.checkbox(
+        "Scene-level consolidation", value=True,
+        help="Select the pose clusters of all objects jointly with the measured depth and the "
+             "instance masks, and resolve instances whose volumes overlap.")
+    scene_max_depth = c2.number_input(
+        "Scene cloud depth limit (m)", value=1.0, min_value=0.3, step=0.1,
+        help="Far limit of the measured depth used by the scene-level consolidation. Increase "
+             "it for scenes recorded from farther away.")
     command = ransac_command(
         context, object_name=None if selected == "All objects" else selected,
         translation=float(translation), rotation=float(rotation),
         maximum_rotation=float(maximum_rotation), minimum_inliers=int(minimum_inliers),
-        symmetry=symmetry, min_silhouette_iou=float(min_silhouette_iou))
+        symmetry=symmetry, min_silhouette_iou=float(min_silhouette_iou),
+        scene_consolidation=scene_consolidation, scene_max_depth=float(scene_max_depth))
     if pose_controls.button(
         "Run pose fitting", disabled=not states[4].ready,
         help="Cluster position estimates first, then robustly fit an orientation for each detected instance.",

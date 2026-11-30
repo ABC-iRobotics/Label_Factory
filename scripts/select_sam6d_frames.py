@@ -70,7 +70,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path,
                         default=project / "scripts/configs/default.yaml")
     parser.add_argument("--dataset-dir", type=Path)
-    parser.add_argument("--target-overlap", type=float, default=0.7)
+    parser.add_argument("--target-overlap", type=float, default=0.85)
     args = parser.parse_args()
     if not 0.0 <= args.target_overlap <= 1.0:
         raise ValueError("--target-overlap must be between 0 and 1")

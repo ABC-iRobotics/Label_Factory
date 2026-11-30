@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Fit world poses from experimental multi-instance PEM aggregates."""
+"""Multi-frame pose consolidation of the multi-instance PEM aggregates.
+
+First the hypotheses of every object are grouped into pose clusters (RANSAC_object_pose.py), then
+the clusters of all objects are selected jointly at scene level (consolidate_scene.py).
+"""
 
 from __future__ import annotations
 
@@ -12,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+import consolidate_scene
 import stage_timing
 from dataset_config import dataset_path
 
@@ -22,7 +27,12 @@ def main() -> int:
     parser.add_argument("--config", type=Path,
                         default=project / "scripts/configs/default.yaml")
     parser.add_argument("--object-name")
-    parser.add_argument("--translation-threshold", type=float, default=0.01)
+    parser.add_argument("--translation-divisions", type=float, default=16.0,
+                        help="Position tolerance = CAD bounding-box diagonal / this value, "
+                             "limited to 4-20 mm (0 = use --translation-threshold).")
+    parser.add_argument("--translation-threshold", type=float, default=0.01,
+                        help="Fixed position tolerance in metres, used only with "
+                             "--translation-divisions 0.")
     parser.add_argument("--rotation-threshold-deg", type=float, default=5.0)
     parser.add_argument("--maximum-rotation-threshold-deg", type=float, default=30.0)
     parser.add_argument("--minimum-score", type=float, default=0.0)
@@ -38,6 +48,13 @@ def main() -> int:
                         default=True,
                         help="Estimate a pose from the best cluster of objects seen in "
                              "too few frames instead of excluding them.")
+    parser.add_argument("--scene-consolidation", action=argparse.BooleanOptionalAction,
+                        default=True,
+                        help="Select the pose clusters of all objects jointly at scene level "
+                             "(default: on).")
+    parser.add_argument("--model-scale", type=float, default=0.001,
+                        help="CAD model unit in metres (default: millimetres).")
+    consolidate_scene.add_arguments(parser)
     args = parser.parse_args()
     config_path = args.config.expanduser().resolve()
     config = yaml.safe_load(config_path.read_text()) or {}
@@ -57,10 +74,15 @@ def main() -> int:
     for index, object_name in enumerate(object_names, 1):
         poses = pem_root / object_name / f"{object_name}_poses_per_frame.json"
         output = dataset / "sam6d_sequences" / object_name / f"{object_name}_world_pose.json"
+        # remove earlier results, so that a failed object does not keep a stale pose
+        for stale in consolidate_scene.pose_files(output.parent):
+            stale.unlink(missing_ok=True)
         command = [
             sys.executable, fitter, "--config", config_path,
             "--object-name", object_name, "--poses", poses, "--output", output,
+            "--translation-divisions", args.translation_divisions,
             "--translation-threshold", args.translation_threshold,
+            "--model-scale", args.model_scale,
             "--rotation-threshold-deg", args.rotation_threshold_deg,
             "--maximum-rotation-threshold-deg", args.maximum_rotation_threshold_deg,
             "--minimum-score", args.minimum_score,
@@ -85,6 +107,21 @@ def main() -> int:
                 low_support.append(object_name)
         except subprocess.CalledProcessError as error:
             failures.append((object_name, error.returncode))
+    if args.scene_consolidation and (dataset / "sam6d_sequences").is_dir() and (
+            found or args.object_name):
+        print("=== Scene-level consolidation ===", flush=True)
+        selected = consolidate_scene.consolidate(dataset, args)
+        consolidate_scene.print_summary(selected)
+        for name, instances in selected.items():
+            if name not in object_names:
+                continue
+            low_support = [item for item in low_support if item != name]
+            if instances:
+                found[name] = len(instances)
+                if any(c["flag"] == "low_support" for c in instances):
+                    low_support.append(name)
+            elif found.pop(name, None) is not None:
+                failures.append((name, "no instance after scene-level consolidation"))
     summary = {
         "format": "label_factory_multi_instance_pose_fitting_summary_v1",
         "objects_requested": object_names,
@@ -93,7 +130,9 @@ def main() -> int:
         "objects_succeeded": list(found),
         "low_support_objects": low_support,
         "objects_excluded": [
-            {"object_name": name, "reason": f"pose fitting exited with code {code}"}
+            {"object_name": name,
+             "reason": f"pose fitting exited with code {code}"
+             if isinstance(code, int) else code}
             for name, code in failures
         ],
     }
