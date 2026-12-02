@@ -50,6 +50,9 @@ def main() -> int:
     parser.add_argument("--segmentor-model", choices=("sam", "fastsam"), default="sam")
     parser.add_argument("--stability-score-thresh", type=float, default=0.85)
     parser.add_argument("--det-score-thresh", type=float, default=0.2)
+    parser.add_argument("--semantic-thresh", type=float, default=None,
+                        help="Minimum semantic similarity of a SAM proposal to the object "
+                             "templates (default: the ISM configuration value, 0.4 for SAM).")
     parser.add_argument("--mask-iou-threshold", type=float, default=0.8)
     parser.add_argument("--containment-threshold", type=float, default=0.9)
     parser.add_argument("--frame-overlap", type=float, default=0.85,
@@ -70,6 +73,8 @@ def main() -> int:
         "--stability-score-thresh", args.stability_score_thresh,
         "--det-score-thresh", args.det_score_thresh, "--ism-only",
     ]
+    if args.semantic_thresh is not None:
+        ism_command.extend(("--semantic-thresh", args.semantic_thresh))
     audit_command: list[str | Path] = [
         sys.executable, project / "scripts/audit_ism_candidates.py",
         "--config", config, "--score-threshold", args.det_score_thresh,

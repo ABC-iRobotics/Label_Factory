@@ -267,6 +267,7 @@ objects, and the pose network estimates a 6D pose for every matched mask.
 | **Segmentor** | `sam` (best masks, default) or `fastsam` (faster, lighter). |
 | **Stability threshold** | minimum SAM mask-stability score (0.85). Higher keeps fewer, more stable proposals. |
 | **Detection threshold** | minimum object-matching score (0.20). Lower keeps more candidates, with more false detections. |
+| **Semantic threshold** | minimum similarity of a segmented proposal to the object templates (0.40 for SAM). Lower keeps objects with little texture, with more false detections. Enable *Replace existing SAM-6D results* after changing it. |
 | **SAM-6D frame overlap** / **Recompute SAM-6D frame selection** | picks the image subset used for inference (default 0.85) without touching the reconstruction. The first run applies it automatically; to change an existing selection, press the button. |
 | **Limit frame range** | processes only a start–end interval of frame IDs, useful for a quick test. |
 | **Replace existing SAM-6D results** | recompute instead of reusing finished results. |
@@ -313,6 +314,17 @@ measured depth, and instances with overlapping volumes are resolved
 | **Min. silhouette IoU** | 0 | optional verification: reject a pose if the CAD silhouette overlaps the observed masks with a lower median IoU. 0 keeps all clusters (the IoU is still stored). |
 | **Scene-level consolidation** | on | joint selection of the clusters of all objects. |
 | **Scene cloud depth limit (m)** | 1.0 | far limit of the measured depth used by the scene-level selection. |
+| **Min. support / visible frames** | 0.25 | a cluster is eligible if it is supported by this fraction of the frames in which the object is visible (at least 3 frames). Lower it, for example to 0.05, if objects detected in only a few frames are missing; lower values also admit more false instances. |
+
+The section **Further consolidation parameters** contains:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Min. cluster support / candidate frames** | 0.05 | support of a position cluster relative to the frames with a candidate. |
+| **Min. visible surface fraction** | 0.30 | unoccluded share of the model surface that makes a frame count as visible. |
+| **Volume conflict threshold** | 0.50 | shared volume at which two instances are in conflict. |
+| **Min. explained depth points** | 20 | a cluster must explain more measured points than this. |
+| **Min. new share of explained points** | 0.50 | share of its points not yet explained by a better cluster. |
 
 Press **Run pose fitting**. The **Fitted objects** panel then lists how many
 instances were found for each object, and which objects were not found.
@@ -446,7 +458,7 @@ with a reconstruction overlap of 0.70, a fixed translation threshold (5 mm and
 | Calibration/recording window does not open in Docker | Run `xhost +local:docker` on the host before starting the container. |
 | *“This calibration is for … but the selected RGB stream is …”* | Select the resolution preset that matches the saved calibration, or calibrate again. |
 | Out of CUDA memory during reconstruction or SAM-6D | Lower **Maximum MVS image size**, use the `docker/pipeline.rtx2000.env` profile, process fewer frames with **Limit frame range**, or use `fastsam`. |
-| An object is *not found* in pose fitting | Check its masks in tab 4, lower the detection threshold, or set a slightly larger translation threshold and re-run pose fitting. For scenes recorded from more than 1 m, raise the scene cloud depth limit. |
+| An object is *not found* in pose fitting | Check its masks in tab 4, lower the detection threshold, or set a slightly larger translation threshold and re-run pose fitting. If instances that are seen in few frames are missing, lower **Min. support / visible frames**. For scenes recorded from more than 1 m, raise the scene cloud depth limit. |
 | Overlay is shifted | Check the model scale (tab 6), the STL real-world size and the calibration. |
 | Upload requirements never disappear | Enter `owner/name`, a token with write permission, and refresh the inventory. |
 

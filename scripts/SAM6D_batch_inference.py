@@ -438,6 +438,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--segmentor-model", choices=("sam", "fastsam"), default="sam")
     parser.add_argument("--stability-score-thresh", type=float, default=0.85)
     parser.add_argument("--det-score-thresh", type=float, default=0.2)
+    parser.add_argument("--semantic-thresh", type=float, default=None,
+                        help="Minimum semantic similarity of a SAM proposal to the object "
+                             "templates (default: the value of the ISM configuration, 0.4 "
+                             "for SAM).")
     parser.add_argument("--start-frame", type=int)
     parser.add_argument("--end-frame", type=int)
     parser.add_argument("--overwrite", action="store_true")
@@ -525,6 +529,8 @@ def main() -> int:
                 "--single-object",
                 "--prepare-only",
             ]
+            if args.semantic_thresh is not None:
+                command.extend(["--semantic-thresh", str(args.semantic_thresh)])
             if args.dataset_dir:
                 command.extend(["--dataset-dir", dataset])
             if args.templates_dir:
@@ -813,6 +819,7 @@ def main() -> int:
         "segmentor_model": args.segmentor_model,
         "stability_score_thresh": args.stability_score_thresh,
         "det_score_thresh": args.det_score_thresh,
+        "semantic_thresh": args.semantic_thresh,
         "shared_ism_root": str(shared_ism_root),
         "skip_visualizations": args.skip_visualizations,
         "pem_config": str(pem_dir / "config" / "base.yaml"),

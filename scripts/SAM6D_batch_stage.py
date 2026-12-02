@@ -151,6 +151,8 @@ def initialize_ism(single, manifest: dict, model=None, device=None):
             model.segmentor_model.model.setup_model(device=device, verbose=True)
     elif device is None:
         raise ValueError("device is required when reusing an initialized ISM")
+    if manifest.get("semantic_thresh") is not None:
+        model.matching_config.confidence_thresh = float(manifest["semantic_thresh"])
 
     template_dir = Path(manifest["templates_dir"])
     cached_reference = load_object_feature_cache(

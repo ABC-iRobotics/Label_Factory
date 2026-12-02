@@ -1034,6 +1034,14 @@ with tab_sam6d:
         "Detection threshold", 0.0, 1.0, 0.20, 0.01,
         help="Minimum object-matching score passed to pose estimation. Lower values retain more candidates but may introduce false detections.",
     )
+    semantic = sam_controls.columns(3)[0].number_input(
+        "Semantic threshold", min_value=0.0, max_value=1.0, step=0.05, format="%.2f",
+        value=0.40 if segmentor == "sam" else 0.20, key=f"semantic_threshold_{segmentor}",
+        help="Minimum similarity of a segmented proposal to the object templates (SAM-6D "
+             "instance segmentation). Lower it, for example to 0.30, if objects with little "
+             "texture are missing; lower values also admit more false detections. Enable "
+             "'Replace existing SAM-6D results' after changing it.",
+    )
     sam_overlap_column, sam_pairing_button_column = sam_controls.columns((1, 2))
     sam_target_overlap = sam_overlap_column.slider(
         "SAM-6D frame overlap",
@@ -1085,7 +1093,7 @@ with tab_sam6d:
         context, object_name=object_name, segmentor=segmentor,
         stability=stability, detection=detection, start_frame=start_frame,
         end_frame=end_frame, overwrite=sam_overwrite, check_only=False,
-        frame_overlap=float(sam_target_overlap))
+        frame_overlap=float(sam_target_overlap), semantic=float(semantic))
     if sam_controls.button(
         "Run SAM-6D", disabled=not states[3].ready,
         help="Validate the RGB-D, camera, reconstruction, and STL inputs, then run "
@@ -1257,12 +1265,49 @@ with tab_pose:
         "Scene cloud depth limit (m)", value=1.0, min_value=0.3, step=0.1,
         help="Far limit of the measured depth used by the scene-level consolidation. Increase "
              "it for scenes recorded from farther away.")
+    support_visible_fraction = c3.number_input(
+        "Min. support / visible frames", value=0.25, min_value=0.0, max_value=1.0,
+        step=0.05, format="%.2f",
+        help="A pose cluster is eligible for the scene-level selection if it is supported by "
+             "at least this fraction of the frames in which the object is visible (at least 3 "
+             "frames). Lower it, for example to 0.05, if objects that are detected in only a "
+             "few frames are missing; lower values also admit more false instances.")
+    with pose_controls.expander("Further consolidation parameters"):
+        a1, a2, a3 = st.columns(3)
+        frame_fraction = a1.number_input(
+            "Min. cluster support / candidate frames", value=0.05, min_value=0.0,
+            max_value=1.0, step=0.01, format="%.2f",
+            help="A position cluster is kept if it is supported by at least this fraction of "
+                 "the frames with a candidate of the object.")
+        minimum_visible_fraction = a2.number_input(
+            "Min. visible surface fraction", value=0.30, min_value=0.01, max_value=1.0,
+            step=0.05, format="%.2f",
+            help="Share of the model surface that must be unoccluded and inside the image "
+                 "for a frame to count as visible.")
+        volume_overlap_threshold = a3.number_input(
+            "Volume conflict threshold", value=0.50, min_value=0.05, max_value=1.0,
+            step=0.05, format="%.2f",
+            help="Two selected instances are in conflict if at least this share of one CAD "
+                 "volume lies inside the other.")
+        minimum_explained_points = a1.number_input(
+            "Min. explained depth points", value=20, min_value=0, step=5,
+            help="A cluster must explain more than this number of measured scene points.")
+        minimum_new_fraction = a2.number_input(
+            "Min. new share of explained points", value=0.50, min_value=0.0, max_value=1.0,
+            step=0.05, format="%.2f",
+            help="Share of the explained points that no better-ranked cluster explains yet.")
     command = ransac_command(
         context, object_name=None if selected == "All objects" else selected,
         translation=float(translation), rotation=float(rotation),
         maximum_rotation=float(maximum_rotation), minimum_inliers=int(minimum_inliers),
         symmetry=symmetry, min_silhouette_iou=float(min_silhouette_iou),
-        scene_consolidation=scene_consolidation, scene_max_depth=float(scene_max_depth))
+        scene_consolidation=scene_consolidation, scene_max_depth=float(scene_max_depth),
+        support_visible_fraction=float(support_visible_fraction),
+        minimum_instance_frame_fraction=float(frame_fraction),
+        minimum_visible_fraction=float(minimum_visible_fraction),
+        minimum_explained_points=int(minimum_explained_points),
+        minimum_new_fraction=float(minimum_new_fraction),
+        volume_overlap=float(volume_overlap_threshold))
     if pose_controls.button(
         "Run pose fitting", disabled=not states[4].ready,
         help="Cluster position estimates first, then robustly fit an orientation for each detected instance.",

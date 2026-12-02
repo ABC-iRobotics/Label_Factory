@@ -336,7 +336,8 @@ def sam6d_command(context: WorkflowContext, *, object_name: str | None,
                   segmentor: str, stability: float, detection: float,
                   start_frame: int | None, end_frame: int | None,
                   overwrite: bool, check_only: bool,
-                  frame_overlap: float = 0.85) -> list[str]:
+                  frame_overlap: float = 0.85,
+                  semantic: float | None = None) -> list[str]:
     script = (
         "SAM6D_batch_inference.py"
         if check_only else "SAM6D_multi_instance_inference.py"
@@ -347,6 +348,8 @@ def sam6d_command(context: WorkflowContext, *, object_name: str | None,
         "--stability-score-thresh", str(stability),
         "--det-score-thresh", str(detection),
     )
+    if semantic is not None:
+        command.extend(("--semantic-thresh", str(semantic)))
     if object_name:
         command.extend(("--object-name", object_name))
     if start_frame is not None:
@@ -377,7 +380,13 @@ def ransac_command(context: WorkflowContext, *, object_name: str | None,
                    minimum_inliers: int, symmetry: str,
                    min_silhouette_iou: float = 0.0,
                    scene_consolidation: bool = True,
-                   scene_max_depth: float = 1.0) -> list[str]:
+                   scene_max_depth: float = 1.0,
+                   support_visible_fraction: float = 0.25,
+                   minimum_instance_frame_fraction: float = 0.05,
+                   minimum_visible_fraction: float = 0.30,
+                   minimum_explained_points: int = 20,
+                   minimum_new_fraction: float = 0.5,
+                   volume_overlap: float = 0.5) -> list[str]:
     command = script_command(
         context, "fit_multi_instance_poses.py", "--config", context.config,
         "--rotation-threshold-deg", str(rotation),
@@ -386,6 +395,12 @@ def ransac_command(context: WorkflowContext, *, object_name: str | None,
         "--min-silhouette-iou", str(min_silhouette_iou),
         "--scene-consolidation" if scene_consolidation else "--no-scene-consolidation",
         "--scene-max-depth", str(scene_max_depth),
+        "--support-visible-fraction", str(support_visible_fraction),
+        "--minimum-instance-frame-fraction", str(minimum_instance_frame_fraction),
+        "--minimum-visible-fraction", str(minimum_visible_fraction),
+        "--minimum-explained-points", str(minimum_explained_points),
+        "--minimum-new-fraction", str(minimum_new_fraction),
+        "--volume-overlap", str(volume_overlap),
     )
     if translation > 0:                      # fixed instead of size-dependent tolerance
         command.extend(("--translation-divisions", "0",
